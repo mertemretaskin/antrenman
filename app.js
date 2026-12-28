@@ -194,7 +194,7 @@ async function baslat(b) {
   }
   S.taslak = pr = null; w = d = 0; view = "today"; bp.close(); draw(true);
 }
-// ---- Çizimler: adı burada olan hareketin yanında "i" çıkar. <dosya>0.webp ve <dosya>1.webp iki ayrı açı, 24 kare (6 sütun, 540 px) ----
+// ---- Çizimler: adı burada olan hareketin yanında "i" çıkar. cizim/<dosya>0.webp ve 1.webp iki ayrı açı, 24 kare (6 sütun, 540 px) ----
 const CIZIM = {
   "Romanian DL": { dosya: "rdl", sure: 1.9, aci: ["Arkadan", "Yandan"], asil: "Arka bacak, kalça", yar: "Bel", ip: [["Kalça", "Çömelme, geriye it"], ["Sırt", "Hep düz, göğüs açık"], ["Bar", "Bacağa yakın insin"], ["Dur", "Arka bacak gerilince"], ["Yapma", "Beli yuvarlamak"]] },
   "Bench Press": { dosya: "bench", sure: 1.7, aci: ["Önden", "Üstten"], asil: "Göğüs", yar: "Ön omuz, arka kol", ip: [["Ayak", "Yere tam bassın"], ["Kürek", "Birbirine yaklaştır"], ["Dirsek", "Tam yana açma"], ["Bar", "Göğsün alt-ortasına"], ["Yapma", "Barı göğüste zıplatmak"]] },
@@ -202,6 +202,12 @@ const CIZIM = {
   "Shoulder Press Machine": { dosya: "omuzpres", sure: 1.7, aci: ["Önden", "Yandan"], asil: "Omuz", yar: "Arka kol", ip: [["Sırt", "Yastığa tam yasla"], ["Kol", "Omuz hizasından başlat"], ["Dirsek", "Üstte kilitleme"], ["İniş", "Yavaş bırak"], ["Yapma", "Beli yastıktan kaldırmak"]] },
   "Leg Extension": { dosya: "legext", sure: 1.7, aci: ["Önden", "Yandan"], asil: "Ön bacak", yar: "Yok, tek kas çalışır", ip: [["Diz", "Makine miliyle hizala"], ["Sırt", "Yastığa yasla"], ["Üstte", "Bir an bekle"], ["İniş", "Yavaş bırak"], ["Yapma", "Ağırlığı savurmak"]] },
   "Crunch": { dosya: "crunch", sure: 1.6, aci: ["Çapraz", "Yandan"], asil: "Karın", yar: "Yan karın", ip: [["Bel", "Yerden kalkmasın"], ["Omuz", "Kürek kalksın, yeter"], ["Çene", "Göğse yapıştırma"], ["Nefes", "Kalkarken ver"], ["Yapma", "Boynu elle çekmek"]] },
+  "Hack Squat": { dosya: "hack", sure: 1.9, aci: ["Önden", "Yandan"], asil: "Ön bacak", yar: "Kalça", ip: [["Ayak", "Omuz genişliğinde"], ["Sırt", "Yastıktan ayrılmasın"], ["İniş", "Uyluk platforma paralel"], ["Kalkış", "Topuktan it"], ["Yapma", "Dizleri içe kaçırmak"]] },
+  "Dumbbell Chest Press": { dosya: "dbpress", sure: 1.7, aci: ["Önden", "Üstten"], asil: "Göğüs", yar: "Ön omuz, arka kol", ip: [["Ayak", "Yere tam bassın"], ["Kürek", "Birbirine yaklaştır"], ["İniş", "Göğsün yanına, yavaş"], ["Bilek", "Dirseğin tam üstünde"], ["Yapma", "Dambılları çarpıştırmak"]] },
+  "Assisted Pull Ups": { dosya: "asist", sure: 1.8, aci: ["Arkadan", "Yandan"], asil: "Kanat (sırtın yanları)", yar: "Sırtın üstü, ön kol", ip: [["Omuz", "Önce aşağı indir"], ["Dirsek", "Yere doğru çek"], ["Üstte", "Çene ele gelsin"], ["İniş", "Kol açılana dek, yavaş"], ["Yapma", "Kendini aşağı bırakmak"]] },
+  "Lateral Raises": { dosya: "yanacis", sure: 1.6, aci: ["Önden", "Arkadan"], asil: "Yan omuz", yar: "Sırtın üstü", ip: [["Dirsek", "Hafif bükük kalsın"], ["Kol", "Omuz hizasında dur"], ["Omuz", "Kulağa çekme"], ["İniş", "Yavaş bırak"], ["Yapma", "Gövdeyle savurmak"]] },
+  "Incline Dumbbell Curl": { dosya: "egikcurl", sure: 1.6, aci: ["Önden", "Yandan"], asil: "Ön kol (pazu)", yar: "Dirsek altı", ip: [["Sırt", "Sehpaya yasla"], ["Dirsek", "Sabit, öne gitmesin"], ["Avuç", "Yukarı baksın"], ["İniş", "Kol tam açılsın"], ["Yapma", "Omuzdan kaldırmak"]] },
+  "Leg Raises": { dosya: "legraise", sure: 1.9, aci: ["Çapraz", "Yandan"], asil: "Karın", yar: "Kalça önü, ön bacak", ip: [["Bel", "Yere bastır"], ["Bacak", "Düze yakın, bitişik"], ["İniş", "Yavaş, yere değdirme"], ["Zorsa", "Dizini biraz bük"], ["Yapma", "Beli kavislendirmek"]] },
 };
 let cz = null, ca = 0, cd = false, ct = 0; // çizim, açı, durdu mu, başlangıç anı
 const ci = document.body.appendChild(document.createElement("dialog")); ci.className = "sec cz"; ci.setAttribute("aria-labelledby", "cz-ad");
@@ -216,7 +222,7 @@ function cizAci(a) {
   };
   im.onload = () => { ci.querySelector(".yok").textContent = ""; requestAnimationFrame(kare); };
   im.onerror = () => { if (ca == a) ci.querySelector(".yok").textContent = "Çizim inmemiş. İnternet gelince yeniden aç."; };
-  im.src = bu.dosya + a + ".webp";
+  im.src = "cizim/" + bu.dosya + a + ".webp";
 }
 function cizAc() {
   const ad = E().ad; cz = CIZIM[ad]; cd = matchMedia("(prefers-reduced-motion: reduce)").matches; ct = performance.now();
@@ -328,7 +334,7 @@ setInterval(tick, 250);
 navigator.storage?.persist?.();
 navigator.serviceWorker?.register("sw.js");
 // Çizimler salonda internetsiz de açılsın diye önceden iner. shortcut: hepsi her açılışta yoklanır, sayı çoğalınca yalnızca programdakiler
-for (const c of Object.values(CIZIM)) for (const a of [0, 1]) fetch(c.dosya + a + ".webp").catch(() => {});
+for (const c of Object.values(CIZIM)) for (const a of [0, 1]) fetch("cizim/" + c.dosya + a + ".webp").catch(() => {});
 
 if (S.haftalar) {
   // Kısa süre önce kapanan antrenmana aynı ekrandan dön
