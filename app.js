@@ -197,6 +197,11 @@ async function baslat(b) {
 // ---- Çizimler: adı burada olan hareketin yanında "i" çıkar. <dosya>0.webp ve <dosya>1.webp iki ayrı açı, 24 kare (6 sütun, 540 px) ----
 const CIZIM = {
   "Romanian DL": { dosya: "rdl", sure: 1.9, aci: ["Arkadan", "Yandan"], asil: "Arka bacak, kalça", yar: "Bel", ip: [["Kalça", "Çömelme, geriye it"], ["Sırt", "Hep düz, göğüs açık"], ["Bar", "Bacağa yakın insin"], ["Dur", "Arka bacak gerilince"], ["Yapma", "Beli yuvarlamak"]] },
+  "Bench Press": { dosya: "bench", sure: 1.7, aci: ["Önden", "Üstten"], asil: "Göğüs", yar: "Ön omuz, arka kol", ip: [["Ayak", "Yere tam bassın"], ["Kürek", "Birbirine yaklaştır"], ["Dirsek", "Tam yana açma"], ["Bar", "Göğsün alt-ortasına"], ["Yapma", "Barı göğüste zıplatmak"]] },
+  "Lat Pulldown": { dosya: "lat", sure: 1.7, aci: ["Arkadan", "Yandan"], asil: "Kanat (sırtın yanları)", yar: "Sırtın üstü, arka omuz, ön kol", ip: [["Omuz", "Önce aşağı indir"], ["Dirsek", "Yere doğru çek"], ["Gövde", "Sabit, sallanma"], ["Bar", "Göğsün üstüne kadar"], ["Yapma", "Barı enseye çekmek"]] },
+  "Shoulder Press Machine": { dosya: "omuzpres", sure: 1.7, aci: ["Önden", "Yandan"], asil: "Omuz", yar: "Arka kol", ip: [["Sırt", "Yastığa tam yasla"], ["Kol", "Omuz hizasından başlat"], ["Dirsek", "Üstte kilitleme"], ["İniş", "Yavaş bırak"], ["Yapma", "Beli yastıktan kaldırmak"]] },
+  "Leg Extension": { dosya: "legext", sure: 1.7, aci: ["Önden", "Yandan"], asil: "Ön bacak", yar: "Yok, tek kas çalışır", ip: [["Diz", "Makine miliyle hizala"], ["Sırt", "Yastığa yasla"], ["Üstte", "Bir an bekle"], ["İniş", "Yavaş bırak"], ["Yapma", "Ağırlığı savurmak"]] },
+  "Crunch": { dosya: "crunch", sure: 1.6, aci: ["Çapraz", "Yandan"], asil: "Karın", yar: "Yan karın", ip: [["Bel", "Yerden kalkmasın"], ["Omuz", "Kürek kalksın, yeter"], ["Çene", "Göğse yapıştırma"], ["Nefes", "Kalkarken ver"], ["Yapma", "Boynu elle çekmek"]] },
 };
 let cz = null, ca = 0, cd = false, ct = 0; // çizim, açı, durdu mu, başlangıç anı
 const ci = document.body.appendChild(document.createElement("dialog")); ci.className = "sec cz"; ci.setAttribute("aria-labelledby", "cz-ad");
