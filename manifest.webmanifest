@@ -1,0 +1,10 @@
+{
+  "name": "Antrenman",
+  "short_name": "Antrenman",
+  "lang": "tr",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1f4fd8",
+  "theme_color": "#1f4fd8",
+  "icons": [{ "src": "ikon.png", "sizes": "512x512", "type": "image/png" }]
+}
