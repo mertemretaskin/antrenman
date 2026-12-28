@@ -1,7 +1,7 @@
 "use strict";
 const DEPO = "antrenman", GUN = ["A", "B", "C"];
 // S: telefonda kalıcı duran her şey. haftalar ve kilolar: Drive'daki son hali (kilolar null: betik eski), kuyruk: henüz gönderilmeyenler
-const S = Object.assign({ url: "", anahtar: "", haftalar: null, kilolar: null, secenek: null, kuyruk: [], ui: null }, JSON.parse(localStorage.getItem(DEPO) || "{}"));
+const S = Object.assign({ url: "", anahtar: "", haftalar: null, kilolar: null, secenek: null, baslangic: null, taslak: null, eski: [], kuyruk: [], ui: null }, JSON.parse(localStorage.getItem(DEPO) || "{}"));
 const kaydet = () => localStorage.setItem(DEPO, JSON.stringify(S));
 let w = 0, d = 0, i = 0, lw = null, lh = null, logY = 0, donus = 0, acikNot = "", view = "today", edit = null, val = 0, restEnd = 0, restLen = 1, popped = -1, warm = {}, hata = "", mesgul = false;
 
@@ -10,9 +10,12 @@ const $ = document.getElementById("app"), dlg = document.getElementById("dlg"), 
 const k = n => String(n).replace(".", ",");
 const esc = s => String(s).replace(/[&<>"]/g, c => "&#" + c.charCodeAt(0) + ";");
 
+// pr: Geçmiş'te bakılan eski program, null ise süren program. Diğer ekranlarda hep null
+let pr = null;
+const P = () => pr == null ? S : S.eski[pr];
 // ---- Tablo satırından hareket ----
 function hareket(hafta, gun, n) {
-  const r = S.haftalar[hafta][gun * 6 + n], sets = parseInt(r.hedef, 10), bos = r.tekrarlar.findIndex(t => typeof t != "number");
+  const r = P().haftalar[hafta][gun * 6 + n], sets = parseInt(r.hedef, 10), bos = r.tekrarlar.findIndex(t => typeof t != "number");
   return { r, ad: r.ad, kg: typeof r.kg == "number" ? r.kg : null, hedef: r.hedef.replace("x", " x "), rpe: r.rpe, sets, not: String(r.not),
     isinma: r.isinma.filter(x => typeof x == "number"), reps: r.tekrarlar.slice(0, bos < 0 ? sets : Math.min(bos, sets)) };
 }
@@ -24,6 +27,7 @@ const setVal = () => val = E().reps[cur()] ?? once()?.reps[cur()] ?? E().reps.at
 
 // Sıradaki antrenman: kaydı olan son günün devamı
 function sirayaGit() {
+  pr = null;
   for (let x = 35; x >= 0; x--) {
     const g = gunler(Math.floor(x / 3), x % 3);
     if (!g.some(e => e.reps.length)) continue;
@@ -34,14 +38,14 @@ function sirayaGit() {
 }
 
 // ---- Drive ----
-async function iste(govde) {
-  const c = await fetch(S.url, { method: "POST", body: JSON.stringify({ anahtar: S.anahtar, ...govde }), signal: AbortSignal.timeout(30000) });
+async function iste(govde, sure = 30000) {
+  const c = await fetch(S.url, { method: "POST", body: JSON.stringify({ anahtar: S.anahtar, programSayisi: S.eski.length, ...govde }), signal: AbortSignal.timeout(sure) });
   let y;
   try { y = await c.json(); } catch { throw new Error("Adres yanıt vermedi. Dağıtım adresini ve erişim ayarını kontrol et."); }
   if (!y.ok) throw new Error(y.hata);
   return y;
 }
-const al = y => { S.haftalar = y.haftalar; S.kilolar = y.kilolar ?? null; S.secenek = y.secenek ?? null; kaydet(); };
+const al = y => { S.haftalar = y.haftalar; S.kilolar = y.kilolar ?? null; S.secenek = y.secenek ?? null; S.baslangic = y.baslangic ?? null; S.eski = y.eski ?? S.eski; kaydet(); };
 async function esitle() {
   if (mesgul || !S.url) return;
   mesgul = true; hata = ""; durum();
@@ -71,33 +75,35 @@ function durum() { const s = $.querySelector(".sync"); if (s) s.textContent = du
 
 // ---- Ekranlar ----
 // Bir hareketin kaydı olan haftaları: [{ hafta, e, deger }]; vücut ağırlığında değer en iyi tekrar
-const gecmis = (x, ad) => S.haftalar.map((_, n) => ({ hafta: n + 1, e: hareket(n, Math.floor(x / 6), x % 6) })).filter(y => y.e.reps.length && (ad == null || y.e.ad == ad)).map(y => ({ ...y, deger: y.e.kg ?? Math.max(...y.e.reps) }));
+const gecmis = (x, ad) => P().haftalar.map((_, n) => ({ hafta: n + 1, e: hareket(n, Math.floor(x / 6), x % 6) })).filter(y => y.e.reps.length && (ad == null || y.e.ad == ad)).map(y => ({ ...y, deger: y.e.kg ?? Math.max(...y.e.reps) }));
 const notu = (t, ad = "Not") => t ? `<span class="nt"><b>${ad}</b> ${esc(t)}</span>` : "";
 const birim = e => e.kg != null ? "kg" : plank(e) ? "sn" : "tekrar";
 // Hafta paneli: her haftada A, B, C plakaları biten set oranında dolar
 const sec = document.body.appendChild(document.createElement("dialog")); sec.className = "sec"; sec.setAttribute("aria-labelledby", "sec-ad");
 const haftaSec = () => { const log = view == "log", simdi = log ? lw : w;
-  sec.innerHTML = `<div class="ic"><div class="ust"><h2 id="sec-ad">Hafta seç</h2><button data-h="kapat">Kapat</button></div><div class="izgara">${S.haftalar.map((_, n) => {
+  sec.innerHTML = `<div class="ic"><div class="ust"><h2 id="sec-ad">Hafta seç</h2><button data-h="kapat">Kapat</button></div>${log ? "" : programlar("h")}<div class="izgara">${S.haftalar.map((_, n) => {
     const p = GUN.map((_, x) => { const g = gunler(n, x); return Math.round(100 * g.reduce((t, e) => t + Math.min(e.reps.length, e.sets), 0) / g.reduce((t, e) => t + e.sets, 0)); });
-    return `<button data-h="${n}" aria-pressed="${n == simdi}" ${n == simdi ? "autofocus" : ""} ${log && !p.some(Boolean) && S.kilolar?.[n] == null ? "disabled" : ""} aria-label="Hafta ${n + 1}, ${GUN.map((x, y) => `${x} yüzde ${p[y]}`).join(", ")}"><b class="c">${n + 1}</b><span class="mini">${GUN.map((x, y) => `<i class="${x}" style="--p:${p[y]}%"></i>`).join("")}</span></button>`; }).join("")}</div>${log && lw != null ? '<button class="tum" data-h="">Tüm hareketler</button>' : ""}</div>`;
+    return `<button data-h="${n}" aria-pressed="${n == simdi}" ${n == simdi ? "autofocus" : ""} ${log && !p.some(Boolean) && P().kilolar?.[n] == null ? "disabled" : ""} aria-label="Hafta ${n + 1}, ${GUN.map((x, y) => `${x} yüzde ${p[y]}`).join(", ")}"><b class="c">${n + 1}</b><span class="mini">${GUN.map((x, y) => `<i class="${x}" style="--p:${p[y]}%"></i>`).join("")}</span></button>`; }).join("")}</div>${log && lw != null ? '<button class="tum" data-h="">Tüm hareketler</button>' : ""}${!log && S.baslangic ? '<button class="tum" data-h="bas">Başlangıç sayfası</button>' : ""}</div>`;
   sec.showModal(); };
 // ---- Hareket değiştirme. S.secenek: tablodaki seçenekler ve başlangıç kilosu çarpanı, [liste, çarpan] ----
 const say = (g, ad, v, adim) => `<div class="say"><span id="l-${g}">${ad}</span><div><button data-g="${g}" data-n="-${adim}" aria-label="${ad} azalt">-</button><input class="c" data-i="${g}" inputmode="decimal" autocomplete="off" aria-labelledby="l-${g}" value="${k(v)}"><button data-g="${g}" data-n="${adim}" aria-label="${ad} artır">+</button></div></div>`;
 const oncekiKilo = () => S.kilolar.slice(0, w).findLast(x => x != null); // girilmemiş hafta: null
+const programlar = z => S.eski.length ? `<div class="prg" role="group" aria-label="Program seç">${[...S.eski, 0].map((_, n) => { const su = n == S.eski.length; return `<button data-${z}="${z == "a" ? "prog" : "prog" + n}" data-v="${n}" aria-pressed="${su ? pr == null : pr == n}">Program ${n + 1}<small>${su ? "sürüyor" : "bitti"}</small></button>`; }).join("")}</div>` : "";
 const kiloDugme = () => { if (!S.kilolar) return ""; const y = S.kilolar[w]; return `<button class="kd" data-a="kilo" aria-haspopup="dialog" aria-label="Hafta ${w + 1} vücut ağırlığın, ${y != null ? k(y) + " kg, düzelt" : "gir"}">${y != null ? k(y) + " kg" : "Kilo gir"}</button>`; };
 const yuv1 = x => Math.round(x * 10) / 10;
-const kilolar = () => (S.kilolar ?? []).map((kg, n) => ({ kg, hafta: n + 1 })).filter(y => y.kg != null);
+const kilolar = () => (P().kilolar ?? []).map((kg, n) => ({ kg, hafta: n + 1 })).filter(y => y.kg != null);
 const kiloGecmis = () => { const h = lw == null ? kilolar() : kilolar().filter(y => y.hafta == lw + 1), s0 = h.at(-1); if (!s0) return "";
   return lw != null ? `<div class="pad kg1"><div class="line"><b>Vücut ağırlığı</b><span class="c">${k(s0.kg)} kg</span></div></div>`
     : `<div class="pad kg1"><button class="har" data-a="har" data-v="kilo"><span><b>Vücut ağırlığı</b><small>${h.length > 1 ? k(h[0].kg) + " kg ile başladın" : "1 hafta kayıtlı"}</small></span><span class="c">${k(s0.kg)}<i> kg</i><small>${h.length > 1 ? fark(yuv1(s0.kg - h[0].kg)) || "aynı" : ""}</small></span></button></div>`; };
 let tarti = 0;
 const kl = document.body.appendChild(document.createElement("dialog")); kl.setAttribute("aria-labelledby", "kl-ad");
 const kiloTamam = () => tarti >= 30 && tarti <= 300;
-const kiloCiz = () => { kl.className = "sec " + GUN[d]; kl.innerHTML = `<form class="ic"><div class="ust"><h2 id="kl-ad">Hafta ${w + 1} vücut ağırlığın</h2><button type="button" data-g="kapat">Kapat</button></div>${say("kilo", "Kilo (kg)", tarti, .1).replaceAll("<button", '<button type="button"')}${oncekiKilo() != null ? `<p class="dn soft">Önceki kaydın ${k(oncekiKilo())} kg</p>` : ""}<p class="dn" id="kls" role="status"></p><button class="cta c">Kaydet</button></form>`; };
+const kiloCiz = () => { kl.className = "sec " + GUN[d]; kl.innerHTML = `<form class="ic"><div class="ust"><h2 id="kl-ad">${view == "bas" ? "Vücut ağırlığın" : `Hafta ${w + 1} vücut ağırlığın`}</h2><button type="button" data-g="kapat">Kapat</button></div>${say("kilo", "Kilo (kg)", tarti, .1).replaceAll("<button", '<button type="button"')}${view != "bas" && oncekiKilo() != null ? `<p class="dn soft">Önceki kaydın ${k(oncekiKilo())} kg</p>` : ""}<p class="dn" id="kls" role="status"></p><button class="cta c">Kaydet</button></form>`; };
 kl.addEventListener("click", ev => { const b = ev.target.closest("[data-g]"); if (ev.target == kl || b?.dataset.g == "kapat") return kl.close();
   if (b) { tarti = Math.round(Math.min(300, Math.max(30, (tarti || 80) + +b.dataset.n)) * 10) / 10; kl.querySelector("input").value = k(tarti); kl.querySelector("#kls").textContent = ""; } });
 kl.addEventListener("input", ev => { tarti = Math.round(Number(ev.target.value.trim().replace(",", ".")) * 10) / 10; });
 kl.addEventListener("submit", ev => { ev.preventDefault(); if (!kiloTamam()) { kl.querySelector("#kls").textContent = "30 ile 300 arasında bir sayı yaz"; return; }
+  if (view == "bas") { S.taslak.kilo = tarti; kaydet(); kl.close(); draw(); return; }
   S.kilolar[w] = tarti;
   S.kuyruk = S.kuyruk.filter(y => y.islem != "kilo" || y.hafta != w + 1).concat({ islem: "kilo", hafta: w + 1, kg: tarti });
   kaydet(); kl.close(); draw(); esitle(); });
@@ -107,15 +113,17 @@ const yuv = x => Math.round(x / 2.5) * 2.5, yer = () => d * 6 + i;
 const basla = () => Math.max(w, (gecmis(yer()).at(-1)?.hafta ?? 0)); // son kayıttan sonraki ilk hafta (0'dan sayar)
 const devam = () => { const b = basla(); return b > 0 && hareket(b - 1, d, i).ad == dg.ad; }; // değişiklikten vazgeçti: kiloyu tablo hesaplar
 const eskiKg = () => gecmis(yer(), dg.ad).at(-1)?.e.kg; // bu hareketi daha önce yaptıysa son ağırlık
-const gecerli = () => dg.kg >= 1 && dg.kg <= 500 && Number.isInteger(dg.tek) && dg.tek >= 1 && dg.tek <= 30;
-const ilkKg = () => yuv((dg.kg * dg.tek * .0333 + dg.kg) * S.secenek[yer()][1]);
+const gecerli = (t = dg) => t.kg >= 1 && t.kg <= 500 && Number.isInteger(t.tek) && t.tek >= 1 && t.tek <= 30;
+const ilk = (x, t) => yuv((t.kg * t.tek * .0333 + t.kg) * S.secenek[x][1]);
+const ilkKg = () => ilk(yer(), dg);
 const sonuc = () => gecerli() ? `<b class="c">${k(ilkKg())} kg</b> ile başlayacaksın` : "Ağırlık ve tekrar sayısını kontrol et";
 const nerede = ad => { const f = x => x.replace("DB ", "Dumbbell "); for (let x = 0; x < 18; x++) if (x != yer() && f(hareket(basla(), Math.floor(x / 6), x % 6).ad) == f(ad)) return GUN[Math.floor(x / 6)]; };
+const secenekler = (x, secili, su, nerede) => S.secenek[x][0].map(ad => { const n = nerede(ad); return `<button data-g="sec" data-n="${ad}" aria-pressed="${ad == secili}"><i aria-hidden="true"></i><span><b>${ad}</b>${ad == su ? "<small>Şu an programında</small>" : n ? `<small>Antrenman ${n}'de de var</small>` : ""}</span></button>`; }).join("");
 function degisCiz() {
   const e = E(), b = basla(), bitti = b > 11, su = hareket(Math.min(b, 11), d, i).ad, yeni = dg.ad != su, kilolu = e.kg != null;
   deg.className = "sec " + GUN[d];
   deg.innerHTML = `<div class="ic"><div class="ust"><h2 id="deg-ad">Hareketi değiştir</h2><button data-g="kapat">Kapat</button></div>
-${bitti ? '<p class="dn">12. haftanın kaydı da var, değiştirilecek hafta kalmadı.</p>' : `<div class="secler">${S.secenek[yer()][0].map(ad => { const n = nerede(ad); return `<button data-g="sec" data-n="${ad}" aria-pressed="${ad == dg.ad}"><i aria-hidden="true"></i><span><b>${ad}</b>${ad == su ? "<small>Şu an programında</small>" : n ? `<small>Antrenman ${n}'de de var</small>` : ""}</span></button>`; }).join("")}</div>
+${bitti ? '<p class="dn">12. haftanın kaydı da var, değiştirilecek hafta kalmadı.</p>' : `<div class="secler">${secenekler(yer(), dg.ad, su, nerede)}</div>
 ${yeni ? (kilolu ? (devam() ? '<p class="dn">Programındaki ağırlıkla devam edeceksin.</p>' : eskiKg() != null ? `<p class="dn snc"><b class="c">${k(eskiKg())} kg</b> ile kaldığın yerden devam edeceksin.</p>` : `<p class="dn">Bu harekette ne kaldırabiliyorsun?</p><div class="iki">${say("kg", "Ağırlık (kg)", dg.kg, 2.5)}${say("tek", "Tekrar", dg.tek, 1)}</div><p class="dn snc" id="snc" role="status">${sonuc()}</p>`) : "")
 + `<p class="dn soft">Hafta ${b + 1} ve sonrası değişir${b > w ? ", çünkü bu haftanın kaydı var" : ""}. Eski kayıtların aynı kalır.</p>` : ""}<p class="dn" id="dh" role="alert"></p><button class="cta c" data-g="tamam" ${yeni ? "" : "disabled"}>${yeni ? "Değiştir" : "Bir hareket seç"}</button>`}</div>`;
 }
@@ -145,6 +153,47 @@ deg.addEventListener("click", ev => { const b = ev.target.closest("[data-g]"); i
   if (g == "sec") dg.ad = n; else dg[g] = Math.max(g == "kg" ? 2.5 : 1, Math.min(g == "kg" ? 500 : 30, (dg[g] || 0) + +n));
   degisCiz(); deg.querySelector(`[data-g="${g}"][data-n="${n}"]`)?.focus(); });
 deg.addEventListener("input", ev => { dg[ev.target.dataset.i] = parseFloat(ev.target.value.replace(",", ".")); deg.querySelector("#snc").innerHTML = sonuc(); });
+// ---- Başlangıç sayfası. Program sürerken yalnızca okunur, 12. haftada kayıt varsa yeni program hazırlanır ----
+const acik = () => gunler(11, 0).concat(gunler(11, 1), gunler(11, 2)).some(e => e.reps.length);
+// Taslak telefonda durur; ağırlık ve tekrar son yapılan haftadan gelir
+const taslakYap = () => ({ no: S.eski.length, kilo: kilolar().at(-1)?.kg ?? S.baslangic.kilo, h: S.haftalar[11].map((r, x) => { if (typeof r.kg != "number") return { ad: r.ad };
+  const e = gecmis(x, r.ad).at(-1)?.e, [kg, tek] = S.baslangic.h[x]; return { ad: r.ad, kg: e?.kg ?? kg, tek: Math.max(1, Math.min(30, e ? Math.max(...e.reps) : tek)) }; }) });
+let bx = 0, bt = null;
+const bp = document.body.appendChild(document.createElement("dialog")); bp.setAttribute("aria-labelledby", "bp-ad");
+const bpSonuc = () => gecerli(bt) ? `<b class="c">${k(ilk(bx, bt))} kg</b> ile başlayacaksın` : "Ağırlık ve tekrar sayısını kontrol et";
+const bpNerede = ad => { const f = x => x.replace("DB ", "Dumbbell "), n = S.taslak.h.findIndex((t, x) => x != bx && f(t.ad) == f(ad)); return n < 0 ? "" : GUN[Math.floor(n / 6)]; };
+const bpCiz = () => { bp.className = "sec " + GUN[Math.floor(bx / 6)]; bp.innerHTML = `<div class="ic"><div class="ust"><h2 id="bp-ad">${bx % 6 + 1}. hareket</h2><button data-g="kapat">Kapat</button></div><div class="secler">${secenekler(bx, bt.ad, S.haftalar[11][bx].ad, bpNerede)}</div>
+${bt.kg != null ? `<p class="dn">Bu harekette ne kaldırabiliyorsun?</p><div class="iki">${say("kg", "Ağırlık (kg)", bt.kg, 2.5)}${say("tek", "Tekrar", bt.tek, 1)}</div><p class="dn snc" id="bps" role="status">${bpSonuc()}</p>` : ""}<button class="cta c" data-g="tamam">Tamam</button></div>`; };
+bp.addEventListener("click", ev => { const b = ev.target.closest("[data-g]"); if (!b) { if (ev.target == bp && !bp.querySelector("#bh:not(:empty)")) bp.close(); return; }
+  const { g, n } = b.dataset;
+  if (g == "kapat") return bp.close();
+  if (g == "baslat") return baslat(b);
+  if (g == "tamam") { if (bt.kg != null && !gecerli(bt)) return; S.taslak.h[bx] = bt; kaydet(); bp.close(); return draw(); }
+  if (g == "sec") { bt.ad = n; const e = bt.kg != null && gecmis(bx, n).at(-1)?.e; if (e) { bt.kg = e.kg; bt.tek = Math.min(30, Math.max(...e.reps)); } } // yapılmış hareketin son değerleri gelir
+  else bt[g] = Math.max(g == "kg" ? 2.5 : 1, Math.min(g == "kg" ? 500 : 30, (bt[g] || 0) + +n));
+  bpCiz(); bp.querySelector(`[data-g="${g}"][data-n="${n}"]`)?.focus(); });
+bp.addEventListener("input", ev => { bt[ev.target.dataset.i] = parseFloat(ev.target.value.replace(",", ".")); bp.querySelector("#bps").innerHTML = bpSonuc(); });
+const bpOnay = () => { bp.className = "sec onay"; bp.innerHTML = `<div class="ic"><div class="ust"><h2 id="bp-ad">Yeni program başlasın mı?</h2></div><p class="dn">Şimdiki kayıtların Program ${S.taslak.no + 1} adıyla saklanır, Geçmiş sekmesinden seçip bakabilirsin. Program ${S.taslak.no + 2} 1. haftadan, boş setlerle başlar.</p><p class="dn" id="bh" role="alert"></p><div class="iki"><button class="vaz" data-g="kapat">Vazgeç</button><button class="cta c" data-g="baslat">Başlat</button></div></div>`; bp.showModal(); };
+async function baslat(b) {
+  const t = S.taslak, bitti = () => S.eski.length > t.no && !acik();
+  bp.querySelectorAll("button").forEach(y => y.disabled = true); b.textContent = "Drive'a yazılıyor";
+  try {
+    while (mesgul) await new Promise(t => setTimeout(t, 200));
+    if (S.kuyruk.length) { await esitle(); if (S.kuyruk.length) throw new Error(hata); }
+    mesgul = true;
+    try {
+      if (!bitti()) al(await iste({ islem: "baslat", kilo: t.kilo, hareketler: t.h.map(x => x.kg != null ? [x.ad, x.kg, x.tek] : [x.ad]) }, 120000));
+    } catch (y) { // Drive bitirmiş ama yanıtı ulaşmamış olabilir
+      try { al(await iste({ islem: "oku" })); } catch { }
+      if (!bitti()) throw y;
+    } finally { mesgul = false; }
+    hata = "";
+  } catch (y) {
+    bp.querySelectorAll("button").forEach(y => y.disabled = false); b.textContent = "Başlat";
+    bp.querySelector("#bh").textContent = "Başlamadı: " + (y.name == "TypeError" || y.name == "TimeoutError" ? "Drive'a ulaşılamadı, internet gelince yeniden dene." : y.message); return;
+  }
+  S.taslak = pr = null; w = d = 0; view = "today"; bp.close(); draw(true);
+}
 const plate = (rings, mid) => `<div class="plate"><svg viewBox="0 0 200 200" fill="none" aria-hidden="true"><circle cx="100" cy="100" r="100" fill="var(--rubber)"/><circle cx="100" cy="100" r="70" stroke="#ffffff1f" stroke-width="1.5"/><g transform="rotate(-90 100 100)" stroke-width="12">${rings}</g></svg><div class="mid">${mid}</div></div>`;
 const segs = e => Array.from({ length: e.sets }, (_, n) => `<circle class="seg ${n < e.reps.length ? "f" : ""} ${n == popped ? "pop" : ""}" cx="100" cy="100" r="85" pathLength="${e.sets * 100}" stroke-dasharray="93 ${e.sets * 100 - 93}" stroke-dashoffset="${-n * 100 - 3.5}"/>`).join("");
 const sekme = () => `<nav class="tabs">${[["today", "Antrenman"], ["log", "Geçmiş"]].map(([v, t]) => `<button data-a="view" data-v="${v}" ${view == v ? 'aria-current="page"' : ""}>${t}</button>`).join("")}</nav>`;
@@ -154,7 +203,7 @@ const fark = n => n ? (n > 0 ? "+" : "-") + k(Math.abs(n)) : "";
 const V = {
 today: () => { const g = gunler(), gd = GUN[d]; return `<div class="app home ${gd}"><div class="scroll"><section class="hero day safe pad"><div class="top"><button class="hf" data-a="hafta" aria-haspopup="dialog">Hafta ${w + 1} / 12 <svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1 1.5 5 5 5-5"/></svg></button>${kiloDugme()}<button class="sync" data-a="sync" role="status">${durumYazi()}</button></div>
 ${plate('<circle cx="100" cy="100" r="85" stroke="var(--ring)"/>', `<b class="c" style="font-size:92px">${gd}</b>`)}
-<h1>Antrenman</h1><p>${g.length} hareket, ${g.reduce((s, e) => s + e.sets, 0)} set</p>
+<h1>Antrenman</h1><p>${S.eski.length ? `Program ${S.eski.length + 1}, ` : ""}${g.length} hareket, ${g.reduce((s, e) => s + e.sets, 0)} set</p>
 <div class="pick" role="group" aria-label="Antrenman seç">${GUN.map((x, n) => `<button class="c ${x}" data-a="day" data-v="${n}" aria-pressed="${n == d}" aria-label="Antrenman ${x}">${x}</button>`).join("")}</div></section>
 <div class="moves rise">${g.map((e, n) => { const o = once(n); return `<button class="move ${tamam(e) ? "ok" : ""}" data-a="open" data-v="${n}"><span class="kg c">${e.kg != null ? k(e.kg) : "Vücut"}</span><span><b>${esc(e.ad)}</b><small>${e.reps.length ? e.reps.join(", ") + (tamam(e) ? "" : ` (${e.reps.length}/${e.sets} set)`) : esc(e.hedef)}${!e.reps.length && e.kg != null && o && fark(e.kg - o.kg) ? `<b class="up">${fark(e.kg - o.kg)} kg</b>` : ""}</small></span>${isaret(e)}</button>`; }).join("")}</div></div>
 <div class="foot"><button class="cta c" data-a="start">${g.every(tamam) ? "Özeti gör" : g.some(e => e.reps.length) ? "Devam et" : "Başla"}</button></div>${sekme()}</div>`; },
@@ -170,11 +219,11 @@ ${full ? "<span></span>" : resting ? '<button class="c t" data-a="time" data-v="
 <div class="sets">${Array.from({ length: e.sets }, (_, n) => { const g0 = o?.reps[n]; return `<button class="c ${n < e.reps.length ? "f" : ""} ${n == c ? "n" : ""}" data-a="edit" data-v="${n}" ${n > e.reps.length ? "disabled" : ""} aria-label="Set ${n + 1}, ${e.reps[n] ?? "boş"}${g0 != null ? ", geçen hafta " + g0 : ""}">${e.reps[n] ?? "Set " + (n + 1)}<small>${g0 != null ? "geçen " + g0 : "&nbsp;"}</small></button>`; }).join("")}</div></div>
 <div class="foot">${full ? `<button class="cta c" data-a="next">${last ? "Antrenmanı bitir" : esc(g[i + 1].ad)}</button>` : resting ? '<button class="cta c" data-a="skip">Sonraki sete geç</button>' : `<button class="cta c" data-a="save">Set ${c + 1} kaydet</button>`}</div></div>`; },
 end: () => { const g = gunler(), hazir = !mesgul && !S.kuyruk.length && !hata; return `<div class="app day ${GUN[d]} end"><div class="scroll"><div class="safe pad"><h1>Antrenman ${GUN[d]} bitti</h1><div class="sum"><span><b class="c">${Math.round(g.reduce((s, e) => s + (e.kg || 0) * e.reps.reduce((a, b) => a + b, 0), 0)).toLocaleString("tr")}</b>kg toplam hacim</span><span><b class="c">${g.reduce((s, e) => s + e.reps.length, 0)}</b>set</span></div></div>
-<div class="sheet rise"><div class="bitis"><h2>${w == 11 ? "Son hafta" : "Gelecek hafta"}</h2><button class="x" data-a="view" data-v="today" aria-label="Özeti kapat"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div>${w == 11 ? "<p>Sırada tablodaki dinlenme haftası var.</p>" : (hazir ? g.map((e, n) => { if (e.kg == null) return ""; const s1 = hareket(w + 1, d, n), y = s1.kg; if (s1.ad != e.ad) return `<div class="line"><span><b>${esc(s1.ad)}</b><br><span class="soft">${esc(e.ad)} yerine</span></span><span class="c">${k(y)} kg<small>yeni</small></span></div>`; return `<div class="line"><span><b>${esc(e.ad)}</b><br><span class="soft">${tamam(e) ? "Bugün " + e.reps.join(", ") : "Eksik set, ağırlık aynı kalır"}</span></span><span class="c">${k(y)} kg<small>${y == e.kg ? "aynı" : fark(y - e.kg) + " kg"}</small></span></div>`; }).join("") : `<p>${mesgul ? "Tablo hesaplıyor." : "Kayıtların telefonda duruyor. İnternet gelince Drive'a gider ve yeni kilolar burada görünür."}</p>`)}</div></div>
+<div class="sheet rise"><div class="bitis"><h2>${w == 11 ? "Son hafta" : "Gelecek hafta"}</h2><button class="x" data-a="view" data-v="today" aria-label="Özeti kapat"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div>${w == 11 ? "<p>Sırada tablodaki dinlenme haftası var.</p>" + (S.baslangic ? '<button class="tum" data-a="view" data-v="bas">Yeni programı hazırla</button>' : "") : (hazir ? g.map((e, n) => { if (e.kg == null) return ""; const s1 = hareket(w + 1, d, n), y = s1.kg; if (s1.ad != e.ad) return `<div class="line"><span><b>${esc(s1.ad)}</b><br><span class="soft">${esc(e.ad)} yerine</span></span><span class="c">${k(y)} kg<small>yeni</small></span></div>`; return `<div class="line"><span><b>${esc(e.ad)}</b><br><span class="soft">${tamam(e) ? "Bugün " + e.reps.join(", ") : "Eksik set, ağırlık aynı kalır"}</span></span><span class="c">${k(y)} kg<small>${y == e.kg ? "aynı" : fark(y - e.kg) + " kg"}</small></span></div>`; }).join("") : `<p>${mesgul ? "Tablo hesaplıyor." : "Kayıtların telefonda duruyor. İnternet gelince Drive'a gider ve yeni kilolar burada görünür."}</p>`)}</div></div>
 <div class="foot" style="background:var(--bg)"><button class="cta c" data-a="view" data-v="today">Listeye dön</button></div></div>`; },
 log: () => lh == null ? V.logListe() : lh == "kilo" ? V.logKilo() : V.logHareket(),
-logListe: () => { const dolu = S.haftalar.map((_, n) => n).filter(n => S.kilolar?.[n] != null || GUN.some((_, x) => gunler(n, x).some(e => e.reps.length)));
-return `<div class="app log"><div class="scroll safe"><div class="top pad"><h1>Geçmiş</h1><button class="sync" data-a="sync" role="status">${durumYazi()}</button></div>${dolu.length ? `<div class="pad"><button class="hs" data-a="hafta" aria-haspopup="dialog">${lw == null ? "Hafta seç" : `Hafta ${lw + 1}`} <svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1 1.5 5 5 5-5"/></svg></button></div>${kiloGecmis()}${GUN.map((x, gn) => {
+logListe: () => { const dolu = S.haftalar.map((_, n) => n).filter(n => P().kilolar?.[n] != null || GUN.some((_, x) => gunler(n, x).some(e => e.reps.length)));
+return `<div class="app log"><div class="scroll safe"><div class="top pad"><h1>Geçmiş</h1><button class="sync" data-a="sync" role="status">${durumYazi()}</button></div>${S.eski.length ? `<div class="pad">${programlar("a")}</div>` : ""}${dolu.length ? `<div class="pad"><button class="hs" data-a="hafta" aria-haspopup="dialog">${lw == null ? "Hafta seç" : `Hafta ${lw + 1}`} <svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1 1.5 5 5 5-5"/></svg></button></div>${kiloGecmis()}${GUN.map((x, gn) => {
   if (lw != null) { const g = gunler(lw, gn).filter(e => e.reps.length || e.not); return g.length ? `<section class="block day ${x}"><h2>Antrenman ${x}</h2>${g.map(e => `<div class="line"><span><b>${esc(e.ad)}</b>${notu(e.not)}</span><span class="c">${e.kg != null ? k(e.kg) + " kg" : "Vücut"}<small>${e.reps.length ? e.reps.join(", ") + (plank(e) ? " sn" : "") : "set yok"}</small></span></div>`).join("")}</section>` : ""; }
   const g = [0, 1, 2, 3, 4, 5].flatMap(n => [...new Set(gecmis(gn * 6 + n).map(y => y.e.ad))].reverse().map(ad => [`${gn * 6 + n}|${ad}`, gecmis(gn * 6 + n, ad)]));
   return g.length ? `<section class="grup ${x}"><span class="disk c" aria-hidden="true">${x}</span><div>${g.map(([y, h]) => { const i0 = h[0], s0 = h.at(-1), m = birim(s0.e); return `<button class="har" data-a="har" data-v="${esc(y)}"><span><b>${esc(s0.e.ad)}</b><small>${h.length > 1 ? `${k(i0.deger)} ${m} ile başladın` : "1 hafta kayıtlı"}</small></span><span class="c">${k(s0.deger)}<i> ${m}</i><small>${h.length > 1 ? fark(s0.deger - i0.deger) || "aynı" : ""}</small></span></button>`; }).join("")}</div></section>` : ""; }).join("")}` : '<p class="pad">İlk setini kaydettiğinde burada görünecek.</p>'}<button class="cik" data-a="cik">Bağlantıyı değiştir</button></div>${sekme()}</div>`; },
@@ -184,6 +233,13 @@ return `<div class="app log"><div class="scroll"><section class="bas safe pad kb
 logHareket: () => { const [yer, ad] = lh.split("|"), h = gecmis(+yer, ad), s0 = h.at(-1), m = birim(s0.e), t = s0.deger - h[0].deger;
 return `<div class="app log"><div class="scroll"><section class="bas day ${GUN[Math.floor(yer / 6)]} safe pad"><div class="top"><button class="geri" data-a="geri"><span aria-hidden="true">←</span> Geri</button></div><h1>${esc(s0.e.ad)}</h1><div class="sum"><span><b class="c">${k(s0.deger)} ${m}</b>${s0.e.kg != null ? "son ağırlık" : "son en iyi set"}</span>${h.length > 1 ? `<span><b class="c">${fark(t) || "0"}</b>${h.length} haftada</span>` : ""}</div></section>
 <div class="pad rise">${h.map((y, n) => { const d0 = n ? y.deger - h[n - 1].deger : 0; return `<div class="line"><span><b>Hafta ${y.hafta}</b><br><span class="soft">${y.e.reps.join(", ")} ${plank(y.e) ? "saniye" : "tekrar"}</span>${notu(y.e.not)}</span><span class="c">${k(y.deger)} ${m}<small>${n ? fark(d0) || "aynı" : "başlangıç"}</small></span></div>`; }).reverse().join("")}</div></div>${sekme()}</div>`; },
+bas: () => { const a = acik(); if (a && !S.taslak) S.taslak = taslakYap(); if (!a) S.taslak = null;
+const sat = (e, ad, alt, sag, birim, islem) => `<${a ? `button data-a="${islem}"` : "div"} class="har"><span><b>${esc(ad)}</b><small>${alt}</small></span><span class="c">${sag}<i> ${birim}</i></span></${a ? "button" : "div"}>`;
+return `<div class="app log bsl"><div class="scroll"><section class="bas safe pad kbas"><div class="top"><button class="geri" data-a="view" data-v="today"><span aria-hidden="true">←</span> Geri</button></div><h1>${a ? "Yeni program" : "Başlangıç"}</h1><p>${a ? "Son ağırlıkların hazır geldi. Değiştirmek istediğine dokun, sonra başlat." : "Bu programa başladığın değerler. Program sürerken değişmez, 12. haftada düzenlemeye açılır."}</p></section>
+<div class="pad kg1">${sat(0, "Vücut ağırlığı", a ? "Dokunup düzelt" : "Başlangıçta", k(a ? S.taslak.kilo : S.baslangic.kilo), "kg", "kilo")}</div>
+${GUN.map((x, gn) => `<section class="grup ${x}"><span class="disk c" aria-hidden="true">${x}</span><div>${[0, 1, 2, 3, 4, 5].map(n => { const y = gn * 6 + n, t = a ? S.taslak.h[y] : { ad: S.haftalar[11][y].ad, kg: S.baslangic.h[y][0], tek: S.baslangic.h[y][1] };
+  return t.kg != null ? sat(y, t.ad, `${k(t.kg)} kg, ${t.tek} tekrar yapabiliyor${a ? "sun" : "dun"}`, k(ilk(y, t)), "kg", `bsec" data-v="${y}`) : sat(y, t.ad, "Vücut ağırlığıyla", "", "", `bsec" data-v="${y}`); }).join("")}</div></section>`).join("")}</div>
+${a ? '<div class="foot"><button class="cta c" data-a="basla">Yeni programı başlat</button></div>' : ""}${sekme()}</div>`; },
 kur: () => `<div class="app day A"><form class="scroll safe pad kur"><h1>Tablona bağlan</h1><p>Bu iki bilgi yalnızca telefonunda saklanır.</p>
 <label for="u">Dağıtım adresi</label><input id="u" type="url" required value="${esc(S.url)}" autocomplete="off" autocapitalize="off">
 <label for="s">Gizli anahtar</label><input id="s" type="password" required autocomplete="off">
@@ -205,7 +261,7 @@ function tick() {
 }
 const open = n => { i = n; edit = null; restEnd = 0; view = "ex"; setVal(); };
 const A = {
-view: v => { view = v; lw = lh = null; }, day: v => { d = +v; }, har: v => { logY = $.querySelector(".scroll").scrollTop; lh = v; }, hafta: haftaSec, kilo: () => { tarti = S.kilolar[w] ?? oncekiKilo() ?? 80; kiloCiz(); kl.showModal(); }, degis: () => { dg = { ad: E().ad, kg: E().kg, tek: 10 }; degisCiz(); deg.showModal(); }, eski: () => { const n = [w, d, i].join(); acikNot = acikNot == n ? "" : n; }, geri: () => { lh = null; donus = logY; }, open: v => open(+v),
+view: v => { view = v; pr = lw = lh = null; }, prog: v => { view = "log"; pr = +v < S.eski.length ? +v : null; lw = lh = null; }, day: v => { d = +v; }, har: v => { logY = $.querySelector(".scroll").scrollTop; lh = v; }, hafta: haftaSec, bsec: v => { bx = +v; bt = { ...S.taslak.h[bx] }; bpCiz(); bp.showModal(); }, basla: bpOnay, kilo: () => { tarti = view == "bas" ? S.taslak.kilo : S.kilolar[w] ?? oncekiKilo() ?? 80; kiloCiz(); kl.showModal(); }, degis: () => { dg = { ad: E().ad, kg: E().kg, tek: 10 }; degisCiz(); deg.showModal(); }, eski: () => { const n = [w, d, i].join(); acikNot = acikNot == n ? "" : n; }, geri: () => { lh = null; donus = logY; }, open: v => open(+v),
 start: () => { const n = gunler().findIndex(e => !tamam(e)); if (n < 0) view = "end"; else open(n); },
 warm: v => { warm[[w, d, i, v]] = !warm[[w, d, i, v]]; }, edit: v => { edit = +v; setVal(); },
 add: v => { val = Math.min(999, Math.max(0, val + v * (plank(E()) ? 5 : 1))); },
@@ -216,16 +272,16 @@ next: () => { if (i == 5) { view = "end"; restEnd = 0; } else open(i + 1); },
 sync: () => { if (hata) alert(hata); esitle(); },
 cik: () => { if (S.kuyruk.length) return alert("Önce bekleyen kayıtların Drive'a gitmesi gerekiyor."); view = "kur"; }
 };
-$.addEventListener("click", ev => { const b = ev.target.closest("[data-a]"); if (!b) return; const o = [view, w, d, i, lw, lh].join(); A[b.dataset.a](b.dataset.v); draw(o != [view, w, d, i, lw, lh].join()); });
+$.addEventListener("click", ev => { const b = ev.target.closest("[data-a]"); if (!b) return; const o = [view, w, d, i, lw, lh, pr].join(); A[b.dataset.a](b.dataset.v); draw(o != [view, w, d, i, lw, lh, pr].join()); });
 sec.addEventListener("click", ev => { const b = ev.target.closest("[data-h]"); if (!b && ev.target != sec) return; sec.close(); if (!b || b.dataset.h == "kapat") return;
-  if (view == "log") lw = b.dataset.h == "" ? null : +b.dataset.h; else w = +b.dataset.h; draw(true); });
+  if (view == "log") lw = b.dataset.h == "" ? null : +b.dataset.h; else if (b.dataset.h.startsWith("prog")) { if (+b.dataset.v == S.eski.length) return; A.prog(b.dataset.v); } else if (b.dataset.h == "bas") view = "bas"; else w = +b.dataset.h; draw(true); });
 $.addEventListener("submit", async ev => {
   ev.preventDefault();
   const url = $.querySelector("#u").value.trim(), kh = $.querySelector("#kh"), b = $.querySelector(".cta");
   if (!url.startsWith("https://script.google.com/") && location.hostname != "localhost") { kh.textContent = "Adres https://script.google.com/ ile başlamalı."; return; }
   const eski = [S.url, S.anahtar]; S.url = url; S.anahtar = $.querySelector("#s").value.trim();
   b.disabled = true; kh.textContent = "Bağlanıyor.";
-  try { al(await iste({ islem: "oku" })); hata = ""; sirayaGit(); view = "today"; draw(true); }
+  try { al(await iste({ islem: "oku", programSayisi: -1 })); hata = ""; sirayaGit(); view = "today"; draw(true); }
   catch (h) { [S.url, S.anahtar] = eski; b.disabled = false; kh.textContent = "Bağlanamadı: " + (h.name == "TypeError" ? "adrese ulaşılamadı." : h.message); }
 });
 dlg.addEventListener("close", () => { const v = note.value.trim(), e = E(); if (dlg.returnValue != "vazgec" && e.not != v) { e.r.not = v; gonder(); } draw(); });

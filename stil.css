@@ -131,3 +131,7 @@ option{color:#191c1b;background:#fbfcfb}
 .hero .top{gap:8px}.hero .top button{white-space:nowrap}.hero .sync{margin-left:auto;padding:0;font-size:14px}.kd{padding:0 12px;border-radius:14px;background:color-mix(in srgb,var(--on) 18%,transparent);font-weight:650}
 .sec .cta{width:100%;margin-top:14px;background:var(--day);color:var(--on)}.sec .cta:disabled{background:color-mix(in srgb,var(--ink) 12%,var(--bg));color:var(--ink)}
 #dh:empty,#kls:empty{display:none}
+/* Program seçimi */
+.prg{display:flex;gap:8px;margin-bottom:12px;overflow-x:auto}.prg button{flex:1 0 104px;min-height:56px;border-radius:14px;background:var(--card);font-weight:650;line-height:1.2}.prg small{display:block;font-size:14px;font-weight:500;opacity:.8}.prg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+/* Başlangıç sayfası */
+.bsl .bas p{margin-top:10px;line-height:1.4}.bsl .kg1{margin-top:4px}.bsl .cta,.onay .cta{background:var(--ink);color:var(--bg)}.onay .iki{margin-top:14px}.onay .cta{margin:0}.end .tum{margin-top:16px}#bh:empty{display:none}
