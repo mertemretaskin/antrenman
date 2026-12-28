@@ -3,8 +3,9 @@ const DEPO = "antrenman", GUN = ["A", "B", "C"];
 // S: telefonda kalıcı duran her şey. haftalar: Drive'daki son hali, kuyruk: henüz gönderilmeyenler
 const S = Object.assign({ url: "", anahtar: "", haftalar: null, kuyruk: [], ui: null }, JSON.parse(localStorage.getItem(DEPO) || "{}"));
 const kaydet = () => localStorage.setItem(DEPO, JSON.stringify(S));
-let w = 0, d = 0, i = 0, lw = null, view = "today", edit = null, val = 0, restEnd = 0, restLen = 1, popped = -1, warm = {}, hata = "", mesgul = false;
+let w = 0, d = 0, i = 0, lw = null, lh = null, logY = 0, donus = 0, acikNot = "", view = "today", edit = null, val = 0, restEnd = 0, restLen = 1, popped = -1, warm = {}, hata = "", mesgul = false;
 
+const ARA = 3 * 3600e3; // bu kadar ara verilirse yeni antrenman sayılır
 const $ = document.getElementById("app"), dlg = document.getElementById("dlg"), note = document.getElementById("note");
 const k = n => String(n).replace(".", ",");
 const esc = s => String(s).replace(/[&<>"]/g, c => "&#" + c.charCodeAt(0) + ";");
@@ -68,32 +69,53 @@ const durumYazi = () => mesgul ? "Drive'a bağlanıyor" : S.kuyruk.length ? S.ku
 function durum() { const s = $.querySelector(".sync"); if (s) s.textContent = durumYazi(); }
 
 // ---- Ekranlar ----
+// Bir hareketin kaydı olan haftaları: [{ hafta, e, deger }]; vücut ağırlığında değer en iyi tekrar
+const gecmis = x => S.haftalar.map((_, n) => ({ hafta: n + 1, e: hareket(n, Math.floor(x / 6), x % 6) })).filter(y => y.e.reps.length).map(y => ({ ...y, deger: y.e.kg ?? Math.max(...y.e.reps) }));
+const notu = (t, ad = "Not") => t ? `<span class="nt"><b>${ad}</b> ${esc(t)}</span>` : "";
+const birim = e => e.kg != null ? "kg" : plank(e) ? "sn" : "tekrar";
+// Hafta paneli: her haftada A, B, C plakaları biten set oranında dolar
+const sec = document.body.appendChild(document.createElement("dialog")); sec.className = "sec"; sec.setAttribute("aria-labelledby", "sec-ad");
+const haftaSec = () => { const log = view == "log", simdi = log ? lw : w;
+  sec.innerHTML = `<div class="ic"><div class="ust"><h2 id="sec-ad">Hafta seç</h2><button data-h="kapat">Kapat</button></div><div class="izgara">${S.haftalar.map((_, n) => {
+    const p = GUN.map((_, x) => { const g = gunler(n, x); return Math.round(100 * g.reduce((t, e) => t + Math.min(e.reps.length, e.sets), 0) / g.reduce((t, e) => t + e.sets, 0)); });
+    return `<button data-h="${n}" aria-pressed="${n == simdi}" ${n == simdi ? "autofocus" : ""} ${log && !p.some(Boolean) ? "disabled" : ""} aria-label="Hafta ${n + 1}, ${GUN.map((x, y) => `${x} yüzde ${p[y]}`).join(", ")}"><b class="c">${n + 1}</b><span class="mini">${GUN.map((x, y) => `<i class="${x}" style="--p:${p[y]}%"></i>`).join("")}</span></button>`; }).join("")}</div>${log && lw != null ? '<button class="tum" data-h="">Tüm hareketler</button>' : ""}</div>`;
+  sec.showModal(); };
 const plate = (rings, mid) => `<div class="plate"><svg viewBox="0 0 200 200" fill="none" aria-hidden="true"><circle cx="100" cy="100" r="100" fill="var(--rubber)"/><circle cx="100" cy="100" r="70" stroke="#ffffff1f" stroke-width="1.5"/><g transform="rotate(-90 100 100)" stroke-width="12">${rings}</g></svg><div class="mid">${mid}</div></div>`;
 const segs = e => Array.from({ length: e.sets }, (_, n) => `<circle class="seg ${n < e.reps.length ? "f" : ""} ${n == popped ? "pop" : ""}" cx="100" cy="100" r="85" pathLength="${e.sets * 100}" stroke-dasharray="93 ${e.sets * 100 - 93}" stroke-dashoffset="${-n * 100 - 3.5}"/>`).join("");
 const sekme = () => `<nav class="tabs">${[["today", "Antrenman"], ["log", "Geçmiş"]].map(([v, t]) => `<button data-a="view" data-v="${v}" ${view == v ? 'aria-current="page"' : ""}>${t}</button>`).join("")}</nav>`;
+// Boş halka: yapılmadı, dolan halka: biten set kadar, dolu daire ve tik: yapıldı
+const isaret = e => { const n = e.reps.length, t = tamam(e); return `<svg class="durum ${t ? "t" : ""}" viewBox="0 0 32 32" fill="none" role="img" aria-label="${t ? "Yapıldı" : n ? `Sürüyor, ${n}/${e.sets} set` : "Yapılmadı"}"><circle cx="16" cy="16" r="13"/>${t ? '<path d="m10 16.5 4.2 4.2 8-9"/>' : n ? `<circle class="y" cx="16" cy="16" r="13" pathLength="100" stroke-dasharray="${n / e.sets * 100} 100" transform="rotate(-90 16 16)"/>` : ""}</svg>`; };
 const fark = n => n ? (n > 0 ? "+" : "-") + k(Math.abs(n)) : "";
 const V = {
-today: () => { const g = gunler(), gd = GUN[d]; return `<div class="app home ${gd}"><div class="scroll"><section class="hero day safe pad"><div class="top"><select data-c="hafta" aria-label="Hafta seç">${S.haftalar.map((_, n) => `<option value="${n}" ${n == w ? "selected" : ""}>Hafta ${n + 1} / 12</option>`).join("")}</select><button class="sync" data-a="sync" role="status">${durumYazi()}</button></div>
+today: () => { const g = gunler(), gd = GUN[d]; return `<div class="app home ${gd}"><div class="scroll"><section class="hero day safe pad"><div class="top"><button class="hf" data-a="hafta" aria-haspopup="dialog">Hafta ${w + 1} / 12 <svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1 1.5 5 5 5-5"/></svg></button><button class="sync" data-a="sync" role="status">${durumYazi()}</button></div>
 ${plate('<circle cx="100" cy="100" r="85" stroke="var(--ring)"/>', `<b class="c" style="font-size:92px">${gd}</b>`)}
 <h1>Antrenman</h1><p>${g.length} hareket, ${g.reduce((s, e) => s + e.sets, 0)} set</p>
 <div class="pick" role="group" aria-label="Antrenman seç">${GUN.map((x, n) => `<button class="c ${x}" data-a="day" data-v="${n}" aria-pressed="${n == d}" aria-label="Antrenman ${x}">${x}</button>`).join("")}</div></section>
-<div class="moves rise">${g.map((e, n) => { const o = once(n); return `<button class="move ${tamam(e) ? "ok" : ""}" data-a="open" data-v="${n}"><span class="kg c">${e.kg != null ? k(e.kg) : "Vücut"}</span><span><b>${esc(e.ad)}</b><small>${e.reps.length ? (tamam(e) ? "Tamam: " : "Yarım: ") + e.reps.join(", ") : esc(e.hedef)}</small></span><span class="up c">${e.kg != null && o ? fark(e.kg - o.kg) : ""}</span></button>`; }).join("")}</div></div>
+<div class="moves rise">${g.map((e, n) => { const o = once(n); return `<button class="move ${tamam(e) ? "ok" : ""}" data-a="open" data-v="${n}"><span class="kg c">${e.kg != null ? k(e.kg) : "Vücut"}</span><span><b>${esc(e.ad)}</b><small>${e.reps.length ? e.reps.join(", ") + (tamam(e) ? "" : ` (${e.reps.length}/${e.sets} set)`) : esc(e.hedef)}${!e.reps.length && e.kg != null && o && fark(e.kg - o.kg) ? `<b class="up">${fark(e.kg - o.kg)} kg</b>` : ""}</small></span>${isaret(e)}</button>`; }).join("")}</div></div>
 <div class="foot"><button class="cta c" data-a="start">${g.every(tamam) ? "Özeti gör" : g.some(e => e.reps.length) ? "Devam et" : "Başla"}</button></div>${sekme()}</div>`; },
 ex: () => { const g = gunler(), e = g[i], o = once(), c = cur(), full = c >= e.sets, resting = restEnd && edit == null, last = i == 5, tk = e.isinma.length == 3 ? ["5", "3", "1-2"] : ["5", "2-3"];
-return `<div class="app ex ${GUN[d]}"><div class="scroll pad safe"><div class="top"><button data-a="view" data-v="today">Liste</button><button data-a="note">${e.not ? "Notu aç" : "Not ekle"}</button></div>
+return `<div class="app ex ${GUN[d]}"><div class="scroll pad safe"><div class="top"><button data-a="view" data-v="today"><span aria-hidden="true">←</span> Geri</button><button data-a="note">${e.not ? "Notu aç" : "Not ekle"}</button></div>
 <div class="bars" role="img" aria-label="${i + 1}. hareket, toplam 6">${g.map((x, n) => `<i class="${n == i || tamam(x) ? "f" : ""}"></i>`).join("")}</div>
 <div class="rise"><h1>${esc(e.ad)}</h1><div class="load">${e.kg != null ? `<span class="big c">${k(e.kg)}<small>kg</small></span>` : '<span class="txt c">Vücut ağırlığı</span>'}<span class="goal"><b class="c">${esc(e.hedef)}</b>${e.rpe ? `En fazla RPE ${k(e.rpe)}` : "Hedef"}</span></div>
-${e.isinma.length ? `<div class="warm"><span>Isınma</span>${e.isinma.map((m, n) => `<button class="c" data-a="warm" data-v="${n}" aria-pressed="${!!warm[[w, d, i, n]]}">${k(m)} kg<small>${tk[n]} tekrar</small></button>`).join("")}</div>` : ""}</div>
+${e.isinma.length ? `<div class="warm"><span>Isınma</span>${e.isinma.map((m, n) => `<button class="c" data-a="warm" data-v="${n}" aria-pressed="${!!warm[[w, d, i, n]]}">${k(m)} kg<small>${tk[n]} tekrar</small></button>`).join("")}</div>` : ""}
+${o?.not ? `<button class="eski" data-a="eski" aria-expanded="${acikNot == [w, d, i].join()}">${notu(o.not, "Geçen haftaki notun")}</button>` : ""}</div>
 <div class="dial">${full ? "<span></span>" : resting ? '<button class="c t" data-a="time" data-v="-30">-30</button>' : '<button class="c" data-a="add" data-v="-1" aria-label="Azalt">-</button>'}
 ${resting ? plate(`<circle class="seg" cx="100" cy="100" r="85"/><circle id="arc" cx="100" cy="100" r="85" pathLength="100" stroke="var(--ring)" stroke-dasharray="100 100"/>`, `<b class="c" id="t"></b><span>dinlen</span>`) : plate(segs(e), full ? `<b class="c" style="font-size:46px">Tamam</b><span>${e.reps.join(", ")}</span>` : `<b class="c" aria-live="polite">${val}</b><span>${unit(e)}</span>`)}
 ${full ? "<span></span>" : resting ? '<button class="c t" data-a="time" data-v="30">+30</button>' : '<button class="c" data-a="add" data-v="1" aria-label="Artır">+</button>'}</div>
 <div class="sets">${Array.from({ length: e.sets }, (_, n) => { const g0 = o?.reps[n]; return `<button class="c ${n < e.reps.length ? "f" : ""} ${n == c ? "n" : ""}" data-a="edit" data-v="${n}" ${n > e.reps.length ? "disabled" : ""} aria-label="Set ${n + 1}, ${e.reps[n] ?? "boş"}${g0 != null ? ", geçen hafta " + g0 : ""}">${e.reps[n] ?? "Set " + (n + 1)}<small>${g0 != null ? "geçen " + g0 : "&nbsp;"}</small></button>`; }).join("")}</div></div>
 <div class="foot">${full ? `<button class="cta c" data-a="next">${last ? "Antrenmanı bitir" : esc(g[i + 1].ad)}</button>` : resting ? '<button class="cta c" data-a="skip">Sonraki sete geç</button>' : `<button class="cta c" data-a="save">Set ${c + 1} kaydet</button>`}</div></div>`; },
 end: () => { const g = gunler(), hazir = !mesgul && !S.kuyruk.length && !hata; return `<div class="app day ${GUN[d]} end"><div class="scroll"><div class="safe pad"><h1>Antrenman ${GUN[d]} bitti</h1><div class="sum"><span><b class="c">${Math.round(g.reduce((s, e) => s + (e.kg || 0) * e.reps.reduce((a, b) => a + b, 0), 0)).toLocaleString("tr")}</b>kg toplam hacim</span><span><b class="c">${g.reduce((s, e) => s + e.reps.length, 0)}</b>set</span></div></div>
-<div class="sheet rise">${w == 11 ? "<h2>Son hafta</h2><p>Sırada tablodaki dinlenme haftası var.</p>" : "<h2>Gelecek hafta</h2>" + (hazir ? g.map((e, n) => { if (e.kg == null) return ""; const y = hareket(w + 1, d, n).kg; return `<div class="line"><span><b>${esc(e.ad)}</b><br><span class="soft">${tamam(e) ? "Bugün " + e.reps.join(", ") : "Eksik set, ağırlık aynı kalır"}</span></span><span class="c">${k(y)} kg<small>${y == e.kg ? "aynı" : fark(y - e.kg) + " kg"}</small></span></div>`; }).join("") : `<p>${mesgul ? "Tablo hesaplıyor." : "Kayıtların telefonda duruyor. İnternet gelince Drive'a gider ve yeni kilolar burada görünür."}</p>`)}</div></div>
-<div class="foot" style="background:var(--bg)"><button class="cta c" data-a="bitti">Listeye dön</button></div></div>`; },
-log: () => { const dolu = S.haftalar.map((_, n) => n).filter(n => GUN.some((_, x) => gunler(n, x).some(e => e.reps.length))), h = dolu.includes(lw) ? lw : dolu.at(-1);
-return `<div class="app log"><div class="scroll safe"><div class="top pad"><h1>Geçmiş</h1><button class="sync" data-a="sync" role="status">${durumYazi()}</button></div>${dolu.length ? `<div class="weeks" role="group" aria-label="Hafta seç">${dolu.map(n => `<button class="c" data-a="week" data-v="${n}" aria-pressed="${n == h}">Hafta ${n + 1}</button>`).join("")}</div>${GUN.map((x, gn) => { const g = gunler(h, gn).filter(e => e.reps.length); return g.length ? `<section class="block day ${x}"><h2>Antrenman ${x}</h2>${g.map(e => `<div class="line"><span><b>${esc(e.ad)}</b>${e.not ? `<br><small>${esc(e.not)}</small>` : ""}</span><span class="c">${e.kg != null ? k(e.kg) + " kg" : "Vücut"}<small>${e.reps.join(", ")}${plank(e) ? " sn" : ""}</small></span></div>`).join("")}</section>` : ""; }).join("")}` : '<p class="pad">İlk setini kaydettiğinde burada görünecek.</p>'}<button class="cik" data-a="cik">Bağlantıyı değiştir</button></div>${sekme()}</div>`; },
+<div class="sheet rise"><div class="bitis"><h2>${w == 11 ? "Son hafta" : "Gelecek hafta"}</h2><button class="x" data-a="view" data-v="today" aria-label="Özeti kapat"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div>${w == 11 ? "<p>Sırada tablodaki dinlenme haftası var.</p>" : (hazir ? g.map((e, n) => { if (e.kg == null) return ""; const y = hareket(w + 1, d, n).kg; return `<div class="line"><span><b>${esc(e.ad)}</b><br><span class="soft">${tamam(e) ? "Bugün " + e.reps.join(", ") : "Eksik set, ağırlık aynı kalır"}</span></span><span class="c">${k(y)} kg<small>${y == e.kg ? "aynı" : fark(y - e.kg) + " kg"}</small></span></div>`; }).join("") : `<p>${mesgul ? "Tablo hesaplıyor." : "Kayıtların telefonda duruyor. İnternet gelince Drive'a gider ve yeni kilolar burada görünür."}</p>`)}</div></div>
+<div class="foot" style="background:var(--bg)"><button class="cta c" data-a="view" data-v="today">Listeye dön</button></div></div>`; },
+log: () => lh == null ? V.logListe() : V.logHareket(),
+logListe: () => { const dolu = S.haftalar.map((_, n) => n).filter(n => GUN.some((_, x) => gunler(n, x).some(e => e.reps.length)));
+return `<div class="app log"><div class="scroll safe"><div class="top pad"><h1>Geçmiş</h1><button class="sync" data-a="sync" role="status">${durumYazi()}</button></div>${dolu.length ? `<div class="pad"><button class="hs" data-a="hafta" aria-haspopup="dialog">${lw == null ? "Hafta seç" : `Hafta ${lw + 1}`} <svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1 1.5 5 5 5-5"/></svg></button></div>${GUN.map((x, gn) => {
+  if (lw != null) { const g = gunler(lw, gn).filter(e => e.reps.length || e.not); return g.length ? `<section class="block day ${x}"><h2>Antrenman ${x}</h2>${g.map(e => `<div class="line"><span><b>${esc(e.ad)}</b>${notu(e.not)}</span><span class="c">${e.kg != null ? k(e.kg) + " kg" : "Vücut"}<small>${e.reps.length ? e.reps.join(", ") + (plank(e) ? " sn" : "") : "set yok"}</small></span></div>`).join("")}</section>` : ""; }
+  const g = [0, 1, 2, 3, 4, 5].map(n => [gn * 6 + n, gecmis(gn * 6 + n)]).filter(y => y[1].length);
+  return g.length ? `<section class="grup ${x}"><span class="disk c" aria-hidden="true">${x}</span><div>${g.map(([y, h]) => { const i0 = h[0], s0 = h.at(-1), m = birim(s0.e); return `<button class="har" data-a="har" data-v="${y}"><span><b>${esc(s0.e.ad)}</b><small>${h.length > 1 ? `${k(i0.deger)} ${m} ile başladın` : "1 hafta kayıtlı"}</small></span><span class="c">${k(s0.deger)}<i> ${m}</i><small>${h.length > 1 ? fark(s0.deger - i0.deger) || "aynı" : ""}</small></span></button>`; }).join("")}</div></section>` : ""; }).join("")}` : '<p class="pad">İlk setini kaydettiğinde burada görünecek.</p>'}<button class="cik" data-a="cik">Bağlantıyı değiştir</button></div>${sekme()}</div>`; },
+logHareket: () => { const h = gecmis(lh), s0 = h.at(-1), m = birim(s0.e), t = s0.deger - h[0].deger;
+return `<div class="app log"><div class="scroll"><section class="bas day ${GUN[Math.floor(lh / 6)]} safe pad"><div class="top"><button class="geri" data-a="geri"><span aria-hidden="true">←</span> Geri</button></div><h1>${esc(s0.e.ad)}</h1><div class="sum"><span><b class="c">${k(s0.deger)} ${m}</b>${s0.e.kg != null ? "son ağırlık" : "son en iyi set"}</span>${h.length > 1 ? `<span><b class="c">${fark(t) || "0"}</b>${h.length} haftada</span>` : ""}</div></section>
+<div class="pad rise">${h.map((y, n) => { const d0 = n ? y.deger - h[n - 1].deger : 0; return `<div class="line"><span><b>Hafta ${y.hafta}</b><br><span class="soft">${y.e.reps.join(", ")} ${plank(y.e) ? "saniye" : "tekrar"}</span>${notu(y.e.not)}</span><span class="c">${k(y.deger)} ${m}<small>${n ? fark(d0) || "aynı" : "başlangıç"}</small></span></div>`; }).reverse().join("")}</div></div>${sekme()}</div>`; },
 kur: () => `<div class="app day A"><form class="scroll safe pad kur"><h1>Tablona bağlan</h1><p>Bu iki bilgi yalnızca telefonunda saklanır.</p>
 <label for="u">Dağıtım adresi</label><input id="u" type="url" required value="${esc(S.url)}" autocomplete="off" autocapitalize="off">
 <label for="s">Gizli anahtar</label><input id="s" type="password" required autocomplete="off">
@@ -101,9 +123,8 @@ kur: () => `<div class="app day A"><form class="scroll safe pad kur"><h1>Tablona
 };
 function draw(fresh) {
   if (!S.haftalar) view = "kur";
-  const s = $.querySelector(".scroll"), y = fresh || !s ? 0 : s.scrollTop, f = document.activeElement?.dataset;
-  $.className = fresh ? "in" : ""; $.innerHTML = V[view](); $.querySelector(".scroll").scrollTop = y; popped = -1; tick();
-  $.querySelector(".weeks [aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  const s = $.querySelector(".scroll"), y = fresh || !s ? donus : s.scrollTop, f = document.activeElement?.dataset;
+  $.className = fresh ? "in" : ""; $.innerHTML = V[view](); $.querySelector(".scroll").scrollTop = y; donus = 0; popped = -1; tick();
   if (f?.a) ($.querySelector(`[data-a="${f.a}"]${f.v ? `[data-v="${f.v}"]` : ""}`) || $.querySelector(".cta"))?.focus({ preventScroll: true });
   // iOS arka plandaki uygulamayı kapatabilir; açılınca aynı yerden devam etsin
   if (view != "kur") { S.ui = { w, d, i, view, restEnd, restLen, t: Date.now() }; kaydet(); }
@@ -116,20 +137,20 @@ function tick() {
 }
 const open = n => { i = n; edit = null; restEnd = 0; view = "ex"; setVal(); };
 const A = {
-view: v => { view = v; }, day: v => { d = +v; }, week: v => { lw = +v; }, open: v => open(+v),
+view: v => { view = v; lw = lh = null; }, day: v => { d = +v; }, har: v => { logY = $.querySelector(".scroll").scrollTop; lh = +v; }, hafta: haftaSec, eski: () => { const n = [w, d, i].join(); acikNot = acikNot == n ? "" : n; }, geri: () => { lh = null; donus = logY; }, open: v => open(+v),
 start: () => { const n = gunler().findIndex(e => !tamam(e)); if (n < 0) view = "end"; else open(n); },
 warm: v => { warm[[w, d, i, v]] = !warm[[w, d, i, v]]; }, edit: v => { edit = +v; setVal(); },
 add: v => { val = Math.min(999, Math.max(0, val + v * (plank(E()) ? 5 : 1))); },
 save: () => { const e = E(), c = cur(), yeni = c == e.reps.length; popped = c; e.r.tekrarlar[c] = val; edit = null; if (yeni && c + 1 < e.sets) { restLen = (e.isinma.length ? 120 : 90) * 1000; restEnd = Date.now() + restLen; } setVal(); gonder(); },
 time: v => { restEnd += v * 1000; restLen = Math.max(restLen, restEnd - Date.now()); }, skip: () => { restEnd = 0; },
-note: () => { dlg.querySelector("label").textContent = E().ad + " notu"; note.value = E().not; dlg.showModal(); },
+note: () => { dlg.querySelector("label").textContent = E().ad + " notu"; note.value = E().not; dlg.returnValue = ""; dlg.showModal(); },
 next: () => { if (i == 5) { view = "end"; restEnd = 0; } else open(i + 1); },
-bitti: () => { sirayaGit(); view = "today"; },
 sync: () => { if (hata) alert(hata); esitle(); },
 cik: () => { if (S.kuyruk.length) return alert("Önce bekleyen kayıtların Drive'a gitmesi gerekiyor."); view = "kur"; }
 };
-$.addEventListener("click", ev => { const b = ev.target.closest("[data-a]"); if (!b) return; const o = [view, w, d, i, lw].join(); A[b.dataset.a](b.dataset.v); draw(o != [view, w, d, i, lw].join()); });
-$.addEventListener("change", ev => { if (ev.target.dataset.c == "hafta") { w = +ev.target.value; draw(true); } });
+$.addEventListener("click", ev => { const b = ev.target.closest("[data-a]"); if (!b) return; const o = [view, w, d, i, lw, lh].join(); A[b.dataset.a](b.dataset.v); draw(o != [view, w, d, i, lw, lh].join()); });
+sec.addEventListener("click", ev => { const b = ev.target.closest("[data-h]"); if (!b && ev.target != sec) return; sec.close(); if (!b || b.dataset.h == "kapat") return;
+  if (view == "log") lw = b.dataset.h == "" ? null : +b.dataset.h; else w = +b.dataset.h; draw(true); });
 $.addEventListener("submit", async ev => {
   ev.preventDefault();
   const url = $.querySelector("#u").value.trim(), kh = $.querySelector("#kh"), b = $.querySelector(".cta");
@@ -139,15 +160,18 @@ $.addEventListener("submit", async ev => {
   try { S.haftalar = (await iste({ islem: "oku" })).haftalar; hata = ""; kaydet(); sirayaGit(); view = "today"; draw(true); }
   catch (h) { [S.url, S.anahtar] = eski; b.disabled = false; kh.textContent = "Bağlanamadı: " + (h.name == "TypeError" ? "adrese ulaşılamadı." : h.message); }
 });
-dlg.addEventListener("close", () => { const v = note.value.trim(), e = E(); if (e.not != v) { e.r.not = v; gonder(); } draw(); });
+dlg.addEventListener("close", () => { const v = note.value.trim(), e = E(); if (dlg.returnValue != "vazgec" && e.not != v) { e.r.not = v; gonder(); } draw(); });
 addEventListener("online", esitle);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { tick(); esitle(); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) return;
+  // Uygulama saatlerce arkada açık kaldıysa sıradaki antrenmana geç
+  if (S.haftalar && S.ui && !dlg.open && Date.now() - S.ui.t >= ARA) { sec.close(); restEnd = 0; edit = null; sirayaGit(); view = "today"; draw(true); }
+  tick(); esitle(); });
 setInterval(tick, 250);
 navigator.storage?.persist?.();
 navigator.serviceWorker?.register("sw.js");
 
 if (S.haftalar) {
   // Kısa süre önce kapanan antrenmana aynı ekrandan dön
-  if (S.ui && Date.now() - S.ui.t < 3 * 3600e3) { ({ w, d, i, view, restEnd, restLen } = S.ui); if (view == "ex") setVal(); } else sirayaGit();
+  if (S.ui && Date.now() - S.ui.t < ARA) { ({ w, d, i, view, restEnd, restLen } = S.ui); if (view == "ex") setVal(); } else sirayaGit();
 }
 draw(true); esitle();
