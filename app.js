@@ -194,6 +194,35 @@ async function baslat(b) {
   }
   S.taslak = pr = null; w = d = 0; view = "today"; bp.close(); draw(true);
 }
+// ---- Çizimler: adı burada olan hareketin yanında "i" çıkar. <dosya>0.webp ve <dosya>1.webp iki ayrı açı, 24 kare (6 sütun, 540 px) ----
+const CIZIM = {
+  "Romanian DL": { dosya: "rdl", sure: 1.9, aci: ["Arkadan", "Yandan"], asil: "Arka bacak, kalça", yar: "Bel", ip: [["Kalça", "Çömelme, geriye it"], ["Sırt", "Hep düz, göğüs açık"], ["Bar", "Bacağa yakın insin"], ["Dur", "Arka bacak gerilince"], ["Yapma", "Beli yuvarlamak"]] },
+};
+let cz = null, ca = 0, cd = false, ct = 0; // çizim, açı, durdu mu, başlangıç anı
+const ci = document.body.appendChild(document.createElement("dialog")); ci.className = "sec cz"; ci.setAttribute("aria-labelledby", "cz-ad");
+function cizAci(a) {
+  ca = a; const im = new Image(), bu = cz, x = ci.querySelector("canvas").getContext("2d");
+  ci.querySelectorAll("[data-c]").forEach(b => b.setAttribute("aria-pressed", b.dataset.c == a));
+  const kare = ms => {
+    if (!ci.open || cz != bu || ca != a) return;
+    const s = bu.sure, p = (ms - ct) / 1000 % (2 * s + .5), n = Math.round(23 * (p < s ? p / s : p < s + .25 ? 1 : p < 2 * s + .25 ? 1 - (p - s - .25) / s : 0));
+    if (!cd || !im.cizildi) { x.drawImage(im, n % 6 * 540, (n / 6 | 0) * 540, 540, 540, 0, 0, 540, 540); im.cizildi = true; }
+    requestAnimationFrame(kare);
+  };
+  im.onload = () => { ci.querySelector(".yok").textContent = ""; requestAnimationFrame(kare); };
+  im.onerror = () => { if (ca == a) ci.querySelector(".yok").textContent = "Çizim inmemiş. İnternet gelince yeniden aç."; };
+  im.src = bu.dosya + a + ".webp";
+}
+function cizAc() {
+  const ad = E().ad; cz = CIZIM[ad]; cd = matchMedia("(prefers-reduced-motion: reduce)").matches; ct = performance.now();
+  ci.innerHTML = `<div class="ic"><div class="ust"><h2 id="cz-ad">${esc(ad)}</h2><button data-c="kapat">Kapat</button></div>
+<button class="sahne" data-c="dur" aria-label="Hareketi durdur ya da oynat"><canvas width="540" height="540"></canvas><span class="yok" role="status"></span></button>
+<div class="aci">${cz.aci.map((a, n) => `<button data-c="${n}">${a}</button>`).join("")}</div>
+<p class="kas"><i></i>Asıl çalışan: ${cz.asil}</p><p class="kas y"><i></i>Yardımcı: ${cz.yar}</p>
+<dl class="ipl">${cz.ip.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl></div>`;
+  ci.showModal(); ci.scrollTop = 0; cizAci(0);
+}
+ci.addEventListener("click", ev => { const c = ev.target.closest("[data-c]")?.dataset.c; if (c == "kapat" || ev.target == ci) ci.close(); else if (c == "dur") cd = !cd; else if (c) cizAci(+c); });
 const plate = (rings, mid) => `<div class="plate"><svg viewBox="0 0 200 200" fill="none" aria-hidden="true"><circle cx="100" cy="100" r="100" fill="var(--rubber)"/><circle cx="100" cy="100" r="70" stroke="#ffffff1f" stroke-width="1.5"/><g transform="rotate(-90 100 100)" stroke-width="12">${rings}</g></svg><div class="mid">${mid}</div></div>`;
 const segs = e => Array.from({ length: e.sets }, (_, n) => `<circle class="seg ${n < e.reps.length ? "f" : ""} ${n == popped ? "pop" : ""}" cx="100" cy="100" r="85" pathLength="${e.sets * 100}" stroke-dasharray="93 ${e.sets * 100 - 93}" stroke-dashoffset="${-n * 100 - 3.5}"/>`).join("");
 const sekme = () => `<nav class="tabs">${[["today", "Antrenman"], ["log", "Geçmiş"]].map(([v, t]) => `<button data-a="view" data-v="${v}" ${view == v ? 'aria-current="page"' : ""}>${t}</button>`).join("")}</nav>`;
@@ -210,7 +239,7 @@ ${plate('<circle cx="100" cy="100" r="85" stroke="var(--ring)"/>', `<b class="c"
 ex: () => { const g = gunler(), e = g[i], o = once(), c = cur(), full = c >= e.sets, resting = restEnd && edit == null, last = i == 5, tk = e.isinma.length == 3 ? ["5", "3", "1-2"] : ["5", "2-3"];
 return `<div class="app ex ${GUN[d]}"><div class="scroll pad safe"><div class="top"><button data-a="view" data-v="today"><span aria-hidden="true">←</span> Geri</button>${S.kilolar ? '<button data-a="degis" aria-haspopup="dialog">Değiştir</button>' : ""}<button data-a="note">${e.not ? "Notu aç" : "Not ekle"}</button></div>
 <div class="bars" role="img" aria-label="${i + 1}. hareket, toplam 6">${g.map((x, n) => `<i class="${n == i || tamam(x) ? "f" : ""}"></i>`).join("")}</div>
-<div class="rise"><h1>${esc(e.ad)}</h1><div class="load">${e.kg != null ? `<span class="big c">${k(e.kg)}<small>kg</small></span>` : '<span class="txt c">Vücut ağırlığı</span>'}<span class="goal"><b class="c">${esc(e.hedef)}</b>${e.rpe ? `En fazla RPE ${k(e.rpe)}` : "Hedef"}</span></div>
+<div class="rise"><div class="adi"><h1>${esc(e.ad)}</h1>${CIZIM[e.ad] ? '<button data-a="ciz" aria-haspopup="dialog" aria-label="Nasıl yapılır?">i</button>' : ""}</div><div class="load">${e.kg != null ? `<span class="big c">${k(e.kg)}<small>kg</small></span>` : '<span class="txt c">Vücut ağırlığı</span>'}<span class="goal"><b class="c">${esc(e.hedef)}</b>${e.rpe ? `En fazla RPE ${k(e.rpe)}` : "Hedef"}</span></div>
 ${e.isinma.length ? `<div class="warm"><span>Isınma</span>${e.isinma.map((m, n) => `<button class="c" data-a="warm" data-v="${n}" aria-pressed="${!!warm[[w, d, i, n]]}">${k(m)} kg<small>${tk[n]} tekrar</small></button>`).join("")}</div>` : ""}
 ${o?.not ? `<button class="eski" data-a="eski" aria-expanded="${acikNot == [w, d, i].join()}">${notu(o.not, "Geçen haftaki notun")}</button>` : ""}</div>
 <div class="dial">${full ? "<span></span>" : resting ? '<button class="c t" data-a="time" data-v="-30">-30</button>' : '<button class="c" data-a="add" data-v="-1" aria-label="Azalt">-</button>'}
@@ -261,7 +290,7 @@ function tick() {
 }
 const open = n => { i = n; edit = null; restEnd = 0; view = "ex"; setVal(); };
 const A = {
-view: v => { view = v; pr = lw = lh = null; }, prog: v => { view = "log"; pr = +v < S.eski.length ? +v : null; lw = lh = null; }, day: v => { d = +v; }, har: v => { logY = $.querySelector(".scroll").scrollTop; lh = v; }, hafta: haftaSec, bsec: v => { bx = +v; bt = { ...S.taslak.h[bx] }; bpCiz(); bp.showModal(); }, basla: bpOnay, kilo: () => { tarti = view == "bas" ? S.taslak.kilo : S.kilolar[w] ?? oncekiKilo() ?? 80; kiloCiz(); kl.showModal(); }, degis: () => { dg = { ad: E().ad, kg: E().kg, tek: 10 }; degisCiz(); deg.showModal(); }, eski: () => { const n = [w, d, i].join(); acikNot = acikNot == n ? "" : n; }, geri: () => { lh = null; donus = logY; }, open: v => open(+v),
+view: v => { view = v; pr = lw = lh = null; }, prog: v => { view = "log"; pr = +v < S.eski.length ? +v : null; lw = lh = null; }, day: v => { d = +v; }, har: v => { logY = $.querySelector(".scroll").scrollTop; lh = v; }, hafta: haftaSec, ciz: cizAc, bsec: v => { bx = +v; bt = { ...S.taslak.h[bx] }; bpCiz(); bp.showModal(); }, basla: bpOnay, kilo: () => { tarti = view == "bas" ? S.taslak.kilo : S.kilolar[w] ?? oncekiKilo() ?? 80; kiloCiz(); kl.showModal(); }, degis: () => { dg = { ad: E().ad, kg: E().kg, tek: 10 }; degisCiz(); deg.showModal(); }, eski: () => { const n = [w, d, i].join(); acikNot = acikNot == n ? "" : n; }, geri: () => { lh = null; donus = logY; }, open: v => open(+v),
 start: () => { const n = gunler().findIndex(e => !tamam(e)); if (n < 0) view = "end"; else open(n); },
 warm: v => { warm[[w, d, i, v]] = !warm[[w, d, i, v]]; }, edit: v => { edit = +v; setVal(); },
 add: v => { val = Math.min(999, Math.max(0, val + v * (plank(E()) ? 5 : 1))); },
@@ -293,6 +322,8 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) retur
 setInterval(tick, 250);
 navigator.storage?.persist?.();
 navigator.serviceWorker?.register("sw.js");
+// Çizimler salonda internetsiz de açılsın diye önceden iner. shortcut: hepsi her açılışta yoklanır, sayı çoğalınca yalnızca programdakiler
+for (const c of Object.values(CIZIM)) for (const a of [0, 1]) fetch(c.dosya + a + ".webp").catch(() => {});
 
 if (S.haftalar) {
   // Kısa süre önce kapanan antrenmana aynı ekrandan dön

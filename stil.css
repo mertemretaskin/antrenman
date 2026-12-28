@@ -135,3 +135,9 @@ option{color:#191c1b;background:#fbfcfb}
 .prg{display:flex;gap:8px;margin-bottom:12px;overflow-x:auto}.prg button{flex:1 0 104px;min-height:56px;border-radius:14px;background:var(--card);font-weight:650;line-height:1.2}.prg small{display:block;font-size:14px;font-weight:500;opacity:.8}.prg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 /* Başlangıç sayfası */
 .bsl .bas p{margin-top:10px;line-height:1.4}.bsl .kg1{margin-top:4px}.bsl .cta,.onay .cta{background:var(--ink);color:var(--bg)}.onay .iki{margin-top:14px}.onay .cta{margin:0}.end .tum{margin-top:16px}#bh:empty{display:none}
+/* Hareket çizimi */
+.adi{display:flex;align-items:center;gap:12px;margin-top:14px}.ex .adi h1{min-width:0;margin:0}.adi button{flex:none;margin-block:-6px;width:48px;height:48px;border-radius:50%;background:color-mix(in srgb,var(--on) 18%,transparent);color:var(--on);font:800 24px/1 Georgia,serif}
+.sahne{display:block;position:relative;width:100%;padding:0;border-radius:20px;overflow:hidden;background:#1f2322}.sahne canvas{display:block;width:100%;aspect-ratio:1/.92;object-fit:cover}.yok{position:absolute;inset:auto 16px 50%;color:#f1f4f2}
+.aci{display:flex;gap:8px;margin:8px 0 14px}.aci button{flex:1;min-height:48px;border-radius:14px;background:var(--card);font-weight:600}.aci [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.kas{display:flex;align-items:center;gap:9px;margin:6px 4px}.kas i{flex:none;width:13px;height:13px;border-radius:50%;background:#e8432e}.kas.y i{background:#e99c90}
+.ipl{margin:14px 4px 0}.ipl div{display:grid;grid-template-columns:72px 1fr;gap:12px;padding:9px 0;border-top:1px solid color-mix(in srgb,currentColor 20%,transparent)}.ipl dt{font-weight:700}.ipl dd{margin:0;line-height:1.4}
