@@ -1,7 +1,7 @@
 "use strict";
 const DEPO = "antrenman", GUN = ["A", "B", "C"];
-// S: telefonda kalıcı duran her şey. haftalar: Drive'daki son hali, kuyruk: henüz gönderilmeyenler
-const S = Object.assign({ url: "", anahtar: "", haftalar: null, kuyruk: [], ui: null }, JSON.parse(localStorage.getItem(DEPO) || "{}"));
+// S: telefonda kalıcı duran her şey. haftalar ve kilolar: Drive'daki son hali (kilolar null: betik eski), kuyruk: henüz gönderilmeyenler
+const S = Object.assign({ url: "", anahtar: "", haftalar: null, kilolar: null, secenek: null, kuyruk: [], ui: null }, JSON.parse(localStorage.getItem(DEPO) || "{}"));
 const kaydet = () => localStorage.setItem(DEPO, JSON.stringify(S));
 let w = 0, d = 0, i = 0, lw = null, lh = null, logY = 0, donus = 0, acikNot = "", view = "today", edit = null, val = 0, restEnd = 0, restLen = 1, popped = -1, warm = {}, hata = "", mesgul = false;
 
@@ -18,7 +18,7 @@ function hareket(hafta, gun, n) {
 }
 const gunler = (hafta = w, gun = d) => [0, 1, 2, 3, 4, 5].map(n => hareket(hafta, gun, n));
 const E = () => hareket(w, d, i), cur = () => edit ?? E().reps.length, tamam = e => e.reps.length >= e.sets;
-const once = (n = i) => w ? hareket(w - 1, d, n) : null;
+const once = (n = i) => { const o = w ? hareket(w - 1, d, n) : null; return o?.ad == hareket(w, d, n).ad ? o : null; };
 const plank = e => e.ad == "Plank", unit = e => plank(e) ? "saniye" : "tekrar";
 const setVal = () => val = E().reps[cur()] ?? once()?.reps[cur()] ?? E().reps.at(-1) ?? (parseInt(E().r.hedef.split("x")[1], 10) || 10);
 
@@ -41,6 +41,7 @@ async function iste(govde) {
   if (!y.ok) throw new Error(y.hata);
   return y;
 }
+const al = y => { S.haftalar = y.haftalar; S.kilolar = y.kilolar ?? null; S.secenek = y.secenek ?? null; kaydet(); };
 async function esitle() {
   if (mesgul || !S.url) return;
   mesgul = true; hata = ""; durum();
@@ -52,7 +53,7 @@ async function esitle() {
         S.kuyruk = S.kuyruk.filter(y => y != x); kaydet(); // gönderim sırasında değiştiyse yenisi kuyrukta kalır
       }
       const y = await iste({ islem: "oku" });
-      if (!S.kuyruk.length) { S.haftalar = y.haftalar; kaydet(); }
+      if (!S.kuyruk.length) al(y);
     } while (S.kuyruk.length);
   } catch (h) {
     hata = h.name == "TypeError" || h.name == "TimeoutError" ? "İnternet yok ya da Drive'a ulaşılamıyor." : h.message;
@@ -70,7 +71,7 @@ function durum() { const s = $.querySelector(".sync"); if (s) s.textContent = du
 
 // ---- Ekranlar ----
 // Bir hareketin kaydı olan haftaları: [{ hafta, e, deger }]; vücut ağırlığında değer en iyi tekrar
-const gecmis = x => S.haftalar.map((_, n) => ({ hafta: n + 1, e: hareket(n, Math.floor(x / 6), x % 6) })).filter(y => y.e.reps.length).map(y => ({ ...y, deger: y.e.kg ?? Math.max(...y.e.reps) }));
+const gecmis = (x, ad) => S.haftalar.map((_, n) => ({ hafta: n + 1, e: hareket(n, Math.floor(x / 6), x % 6) })).filter(y => y.e.reps.length && (ad == null || y.e.ad == ad)).map(y => ({ ...y, deger: y.e.kg ?? Math.max(...y.e.reps) }));
 const notu = (t, ad = "Not") => t ? `<span class="nt"><b>${ad}</b> ${esc(t)}</span>` : "";
 const birim = e => e.kg != null ? "kg" : plank(e) ? "sn" : "tekrar";
 // Hafta paneli: her haftada A, B, C plakaları biten set oranında dolar
@@ -78,8 +79,72 @@ const sec = document.body.appendChild(document.createElement("dialog")); sec.cla
 const haftaSec = () => { const log = view == "log", simdi = log ? lw : w;
   sec.innerHTML = `<div class="ic"><div class="ust"><h2 id="sec-ad">Hafta seç</h2><button data-h="kapat">Kapat</button></div><div class="izgara">${S.haftalar.map((_, n) => {
     const p = GUN.map((_, x) => { const g = gunler(n, x); return Math.round(100 * g.reduce((t, e) => t + Math.min(e.reps.length, e.sets), 0) / g.reduce((t, e) => t + e.sets, 0)); });
-    return `<button data-h="${n}" aria-pressed="${n == simdi}" ${n == simdi ? "autofocus" : ""} ${log && !p.some(Boolean) ? "disabled" : ""} aria-label="Hafta ${n + 1}, ${GUN.map((x, y) => `${x} yüzde ${p[y]}`).join(", ")}"><b class="c">${n + 1}</b><span class="mini">${GUN.map((x, y) => `<i class="${x}" style="--p:${p[y]}%"></i>`).join("")}</span></button>`; }).join("")}</div>${log && lw != null ? '<button class="tum" data-h="">Tüm hareketler</button>' : ""}</div>`;
+    return `<button data-h="${n}" aria-pressed="${n == simdi}" ${n == simdi ? "autofocus" : ""} ${log && !p.some(Boolean) && S.kilolar?.[n] == null ? "disabled" : ""} aria-label="Hafta ${n + 1}, ${GUN.map((x, y) => `${x} yüzde ${p[y]}`).join(", ")}"><b class="c">${n + 1}</b><span class="mini">${GUN.map((x, y) => `<i class="${x}" style="--p:${p[y]}%"></i>`).join("")}</span></button>`; }).join("")}</div>${log && lw != null ? '<button class="tum" data-h="">Tüm hareketler</button>' : ""}</div>`;
   sec.showModal(); };
+// ---- Hareket değiştirme. S.secenek: tablodaki seçenekler ve başlangıç kilosu çarpanı, [liste, çarpan] ----
+const say = (g, ad, v, adim) => `<div class="say"><span id="l-${g}">${ad}</span><div><button data-g="${g}" data-n="-${adim}" aria-label="${ad} azalt">-</button><input class="c" data-i="${g}" inputmode="decimal" autocomplete="off" aria-labelledby="l-${g}" value="${k(v)}"><button data-g="${g}" data-n="${adim}" aria-label="${ad} artır">+</button></div></div>`;
+const oncekiKilo = () => S.kilolar.slice(0, w).findLast(x => x != null); // girilmemiş hafta: null
+const kiloDugme = () => { if (!S.kilolar) return ""; const y = S.kilolar[w]; return `<button class="kd" data-a="kilo" aria-haspopup="dialog" aria-label="Hafta ${w + 1} vücut ağırlığın, ${y != null ? k(y) + " kg, düzelt" : "gir"}">${y != null ? k(y) + " kg" : "Kilo gir"}</button>`; };
+const yuv1 = x => Math.round(x * 10) / 10;
+const kilolar = () => (S.kilolar ?? []).map((kg, n) => ({ kg, hafta: n + 1 })).filter(y => y.kg != null);
+const kiloGecmis = () => { const h = lw == null ? kilolar() : kilolar().filter(y => y.hafta == lw + 1), s0 = h.at(-1); if (!s0) return "";
+  return lw != null ? `<div class="pad kg1"><div class="line"><b>Vücut ağırlığı</b><span class="c">${k(s0.kg)} kg</span></div></div>`
+    : `<div class="pad kg1"><button class="har" data-a="har" data-v="kilo"><span><b>Vücut ağırlığı</b><small>${h.length > 1 ? k(h[0].kg) + " kg ile başladın" : "1 hafta kayıtlı"}</small></span><span class="c">${k(s0.kg)}<i> kg</i><small>${h.length > 1 ? fark(yuv1(s0.kg - h[0].kg)) || "aynı" : ""}</small></span></button></div>`; };
+let tarti = 0;
+const kl = document.body.appendChild(document.createElement("dialog")); kl.setAttribute("aria-labelledby", "kl-ad");
+const kiloTamam = () => tarti >= 30 && tarti <= 300;
+const kiloCiz = () => { kl.className = "sec " + GUN[d]; kl.innerHTML = `<form class="ic"><div class="ust"><h2 id="kl-ad">Hafta ${w + 1} vücut ağırlığın</h2><button type="button" data-g="kapat">Kapat</button></div>${say("kilo", "Kilo (kg)", tarti, .1).replaceAll("<button", '<button type="button"')}${oncekiKilo() != null ? `<p class="dn soft">Önceki kaydın ${k(oncekiKilo())} kg</p>` : ""}<p class="dn" id="kls" role="status"></p><button class="cta c">Kaydet</button></form>`; };
+kl.addEventListener("click", ev => { const b = ev.target.closest("[data-g]"); if (ev.target == kl || b?.dataset.g == "kapat") return kl.close();
+  if (b) { tarti = Math.round(Math.min(300, Math.max(30, (tarti || 80) + +b.dataset.n)) * 10) / 10; kl.querySelector("input").value = k(tarti); kl.querySelector("#kls").textContent = ""; } });
+kl.addEventListener("input", ev => { tarti = Math.round(Number(ev.target.value.trim().replace(",", ".")) * 10) / 10; });
+kl.addEventListener("submit", ev => { ev.preventDefault(); if (!kiloTamam()) { kl.querySelector("#kls").textContent = "30 ile 300 arasında bir sayı yaz"; return; }
+  S.kilolar[w] = tarti;
+  S.kuyruk = S.kuyruk.filter(y => y.islem != "kilo" || y.hafta != w + 1).concat({ islem: "kilo", hafta: w + 1, kg: tarti });
+  kaydet(); kl.close(); draw(); esitle(); });
+let dg = null;
+const deg = document.body.appendChild(document.createElement("dialog")); deg.setAttribute("aria-labelledby", "deg-ad");
+const yuv = x => Math.round(x / 2.5) * 2.5, yer = () => d * 6 + i;
+const basla = () => Math.max(w, (gecmis(yer()).at(-1)?.hafta ?? 0)); // son kayıttan sonraki ilk hafta (0'dan sayar)
+const devam = () => { const b = basla(); return b > 0 && hareket(b - 1, d, i).ad == dg.ad; }; // değişiklikten vazgeçti: kiloyu tablo hesaplar
+const eskiKg = () => gecmis(yer(), dg.ad).at(-1)?.e.kg; // bu hareketi daha önce yaptıysa son ağırlık
+const gecerli = () => dg.kg >= 1 && dg.kg <= 500 && Number.isInteger(dg.tek) && dg.tek >= 1 && dg.tek <= 30;
+const ilkKg = () => yuv((dg.kg * dg.tek * .0333 + dg.kg) * S.secenek[yer()][1]);
+const sonuc = () => gecerli() ? `<b class="c">${k(ilkKg())} kg</b> ile başlayacaksın` : "Ağırlık ve tekrar sayısını kontrol et";
+const nerede = ad => { const f = x => x.replace("DB ", "Dumbbell "); for (let x = 0; x < 18; x++) if (x != yer() && f(hareket(basla(), Math.floor(x / 6), x % 6).ad) == f(ad)) return GUN[Math.floor(x / 6)]; };
+function degisCiz() {
+  const e = E(), b = basla(), bitti = b > 11, su = hareket(Math.min(b, 11), d, i).ad, yeni = dg.ad != su, kilolu = e.kg != null;
+  deg.className = "sec " + GUN[d];
+  deg.innerHTML = `<div class="ic"><div class="ust"><h2 id="deg-ad">Hareketi değiştir</h2><button data-g="kapat">Kapat</button></div>
+${bitti ? '<p class="dn">12. haftanın kaydı da var, değiştirilecek hafta kalmadı.</p>' : `<div class="secler">${S.secenek[yer()][0].map(ad => { const n = nerede(ad); return `<button data-g="sec" data-n="${ad}" aria-pressed="${ad == dg.ad}"><i aria-hidden="true"></i><span><b>${ad}</b>${ad == su ? "<small>Şu an programında</small>" : n ? `<small>Antrenman ${n}'de de var</small>` : ""}</span></button>`; }).join("")}</div>
+${yeni ? (kilolu ? (devam() ? '<p class="dn">Programındaki ağırlıkla devam edeceksin.</p>' : eskiKg() != null ? `<p class="dn snc"><b class="c">${k(eskiKg())} kg</b> ile kaldığın yerden devam edeceksin.</p>` : `<p class="dn">Bu harekette ne kaldırabiliyorsun?</p><div class="iki">${say("kg", "Ağırlık (kg)", dg.kg, 2.5)}${say("tek", "Tekrar", dg.tek, 1)}</div><p class="dn snc" id="snc" role="status">${sonuc()}</p>`) : "")
++ `<p class="dn soft">Hafta ${b + 1} ve sonrası değişir${b > w ? ", çünkü bu haftanın kaydı var" : ""}. Eski kayıtların aynı kalır.</p>` : ""}<p class="dn" id="dh" role="alert"></p><button class="cta c" data-g="tamam" ${yeni ? "" : "disabled"}>${yeni ? "Değiştir" : "Bir hareket seç"}</button>`}</div>`;
+}
+// İnternet ister: tabloya yazılmadan telefonda değişmez
+async function degisUygula(b) {
+  const e = E(), h = basla(), ad = dg.ad, x = { islem: "degistir", hafta: h + 1, satir: e.r.satir, ad }, hu = deg.querySelector("#dh");
+  if (e.kg != null && !devam()) { if (eskiKg() != null) x.kg = eskiKg(); else if (gecerli()) x.olcu = [dg.kg, dg.tek]; else return; }
+  deg.querySelectorAll("button, input").forEach(y => y.disabled = true); b.textContent = "Drive'a yazılıyor"; hu.textContent = "";
+  try {
+    while (mesgul) await new Promise(t => setTimeout(t, 200));
+    if (S.kuyruk.length) { await esitle(); if (S.kuyruk.length) throw new Error(hata); }
+    mesgul = true;
+    try { al(await iste(x)); hata = ""; } finally { mesgul = false; }
+  } catch (y) {
+    degisCiz(); deg.querySelector("#dh").textContent = "Değişmedi: " + (y.name == "TypeError" || y.name == "TimeoutError" ? "Drive'a ulaşılamadı, internet gelince yeniden dene." : y.message); return;
+  }
+  edit = null; setVal();
+  if (h == w) deg.close();
+  else { const kg = hareket(h, d, i).kg; deg.innerHTML = `<div class="ic"><div class="ust"><h2 id="deg-ad">Değişti</h2></div><p class="dn">Hafta ${h + 1} ve sonrasında <b>${esc(ad)}</b> yapacaksın${kg != null ? `, ${k(kg)} kg ile başlıyor` : ""}. Bu haftanın kaydı aynı kaldı.</p><button class="cta c" data-g="kapat">Tamam</button></div>`; deg.querySelector(".cta").focus(); }
+  draw(h == w);
+}
+deg.addEventListener("cancel", ev => { if (deg.querySelector(".cta")?.textContent == "Drive'a yazılıyor") ev.preventDefault(); });
+deg.addEventListener("click", ev => { const b = ev.target.closest("[data-g]"); if (!b) { if (ev.target == deg && !deg.querySelector(".cta:disabled")?.textContent.startsWith("Drive")) deg.close(); return; }
+  const { g, n } = b.dataset;
+  if (g == "kapat") return deg.close();
+  if (g == "tamam") return degisUygula(b);
+  if (g == "sec") dg.ad = n; else dg[g] = Math.max(g == "kg" ? 2.5 : 1, Math.min(g == "kg" ? 500 : 30, (dg[g] || 0) + +n));
+  degisCiz(); deg.querySelector(`[data-g="${g}"][data-n="${n}"]`)?.focus(); });
+deg.addEventListener("input", ev => { dg[ev.target.dataset.i] = parseFloat(ev.target.value.replace(",", ".")); deg.querySelector("#snc").innerHTML = sonuc(); });
 const plate = (rings, mid) => `<div class="plate"><svg viewBox="0 0 200 200" fill="none" aria-hidden="true"><circle cx="100" cy="100" r="100" fill="var(--rubber)"/><circle cx="100" cy="100" r="70" stroke="#ffffff1f" stroke-width="1.5"/><g transform="rotate(-90 100 100)" stroke-width="12">${rings}</g></svg><div class="mid">${mid}</div></div>`;
 const segs = e => Array.from({ length: e.sets }, (_, n) => `<circle class="seg ${n < e.reps.length ? "f" : ""} ${n == popped ? "pop" : ""}" cx="100" cy="100" r="85" pathLength="${e.sets * 100}" stroke-dasharray="93 ${e.sets * 100 - 93}" stroke-dashoffset="${-n * 100 - 3.5}"/>`).join("");
 const sekme = () => `<nav class="tabs">${[["today", "Antrenman"], ["log", "Geçmiş"]].map(([v, t]) => `<button data-a="view" data-v="${v}" ${view == v ? 'aria-current="page"' : ""}>${t}</button>`).join("")}</nav>`;
@@ -87,14 +152,14 @@ const sekme = () => `<nav class="tabs">${[["today", "Antrenman"], ["log", "Geçm
 const isaret = e => { const n = e.reps.length, t = tamam(e); return `<svg class="durum ${t ? "t" : ""}" viewBox="0 0 32 32" fill="none" role="img" aria-label="${t ? "Yapıldı" : n ? `Sürüyor, ${n}/${e.sets} set` : "Yapılmadı"}"><circle cx="16" cy="16" r="13"/>${t ? '<path d="m10 16.5 4.2 4.2 8-9"/>' : n ? `<circle class="y" cx="16" cy="16" r="13" pathLength="100" stroke-dasharray="${n / e.sets * 100} 100" transform="rotate(-90 16 16)"/>` : ""}</svg>`; };
 const fark = n => n ? (n > 0 ? "+" : "-") + k(Math.abs(n)) : "";
 const V = {
-today: () => { const g = gunler(), gd = GUN[d]; return `<div class="app home ${gd}"><div class="scroll"><section class="hero day safe pad"><div class="top"><button class="hf" data-a="hafta" aria-haspopup="dialog">Hafta ${w + 1} / 12 <svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1 1.5 5 5 5-5"/></svg></button><button class="sync" data-a="sync" role="status">${durumYazi()}</button></div>
+today: () => { const g = gunler(), gd = GUN[d]; return `<div class="app home ${gd}"><div class="scroll"><section class="hero day safe pad"><div class="top"><button class="hf" data-a="hafta" aria-haspopup="dialog">Hafta ${w + 1} / 12 <svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1 1.5 5 5 5-5"/></svg></button>${kiloDugme()}<button class="sync" data-a="sync" role="status">${durumYazi()}</button></div>
 ${plate('<circle cx="100" cy="100" r="85" stroke="var(--ring)"/>', `<b class="c" style="font-size:92px">${gd}</b>`)}
 <h1>Antrenman</h1><p>${g.length} hareket, ${g.reduce((s, e) => s + e.sets, 0)} set</p>
 <div class="pick" role="group" aria-label="Antrenman seç">${GUN.map((x, n) => `<button class="c ${x}" data-a="day" data-v="${n}" aria-pressed="${n == d}" aria-label="Antrenman ${x}">${x}</button>`).join("")}</div></section>
 <div class="moves rise">${g.map((e, n) => { const o = once(n); return `<button class="move ${tamam(e) ? "ok" : ""}" data-a="open" data-v="${n}"><span class="kg c">${e.kg != null ? k(e.kg) : "Vücut"}</span><span><b>${esc(e.ad)}</b><small>${e.reps.length ? e.reps.join(", ") + (tamam(e) ? "" : ` (${e.reps.length}/${e.sets} set)`) : esc(e.hedef)}${!e.reps.length && e.kg != null && o && fark(e.kg - o.kg) ? `<b class="up">${fark(e.kg - o.kg)} kg</b>` : ""}</small></span>${isaret(e)}</button>`; }).join("")}</div></div>
 <div class="foot"><button class="cta c" data-a="start">${g.every(tamam) ? "Özeti gör" : g.some(e => e.reps.length) ? "Devam et" : "Başla"}</button></div>${sekme()}</div>`; },
 ex: () => { const g = gunler(), e = g[i], o = once(), c = cur(), full = c >= e.sets, resting = restEnd && edit == null, last = i == 5, tk = e.isinma.length == 3 ? ["5", "3", "1-2"] : ["5", "2-3"];
-return `<div class="app ex ${GUN[d]}"><div class="scroll pad safe"><div class="top"><button data-a="view" data-v="today"><span aria-hidden="true">←</span> Geri</button><button data-a="note">${e.not ? "Notu aç" : "Not ekle"}</button></div>
+return `<div class="app ex ${GUN[d]}"><div class="scroll pad safe"><div class="top"><button data-a="view" data-v="today"><span aria-hidden="true">←</span> Geri</button>${S.kilolar ? '<button data-a="degis" aria-haspopup="dialog">Değiştir</button>' : ""}<button data-a="note">${e.not ? "Notu aç" : "Not ekle"}</button></div>
 <div class="bars" role="img" aria-label="${i + 1}. hareket, toplam 6">${g.map((x, n) => `<i class="${n == i || tamam(x) ? "f" : ""}"></i>`).join("")}</div>
 <div class="rise"><h1>${esc(e.ad)}</h1><div class="load">${e.kg != null ? `<span class="big c">${k(e.kg)}<small>kg</small></span>` : '<span class="txt c">Vücut ağırlığı</span>'}<span class="goal"><b class="c">${esc(e.hedef)}</b>${e.rpe ? `En fazla RPE ${k(e.rpe)}` : "Hedef"}</span></div>
 ${e.isinma.length ? `<div class="warm"><span>Isınma</span>${e.isinma.map((m, n) => `<button class="c" data-a="warm" data-v="${n}" aria-pressed="${!!warm[[w, d, i, n]]}">${k(m)} kg<small>${tk[n]} tekrar</small></button>`).join("")}</div>` : ""}
@@ -105,16 +170,19 @@ ${full ? "<span></span>" : resting ? '<button class="c t" data-a="time" data-v="
 <div class="sets">${Array.from({ length: e.sets }, (_, n) => { const g0 = o?.reps[n]; return `<button class="c ${n < e.reps.length ? "f" : ""} ${n == c ? "n" : ""}" data-a="edit" data-v="${n}" ${n > e.reps.length ? "disabled" : ""} aria-label="Set ${n + 1}, ${e.reps[n] ?? "boş"}${g0 != null ? ", geçen hafta " + g0 : ""}">${e.reps[n] ?? "Set " + (n + 1)}<small>${g0 != null ? "geçen " + g0 : "&nbsp;"}</small></button>`; }).join("")}</div></div>
 <div class="foot">${full ? `<button class="cta c" data-a="next">${last ? "Antrenmanı bitir" : esc(g[i + 1].ad)}</button>` : resting ? '<button class="cta c" data-a="skip">Sonraki sete geç</button>' : `<button class="cta c" data-a="save">Set ${c + 1} kaydet</button>`}</div></div>`; },
 end: () => { const g = gunler(), hazir = !mesgul && !S.kuyruk.length && !hata; return `<div class="app day ${GUN[d]} end"><div class="scroll"><div class="safe pad"><h1>Antrenman ${GUN[d]} bitti</h1><div class="sum"><span><b class="c">${Math.round(g.reduce((s, e) => s + (e.kg || 0) * e.reps.reduce((a, b) => a + b, 0), 0)).toLocaleString("tr")}</b>kg toplam hacim</span><span><b class="c">${g.reduce((s, e) => s + e.reps.length, 0)}</b>set</span></div></div>
-<div class="sheet rise"><div class="bitis"><h2>${w == 11 ? "Son hafta" : "Gelecek hafta"}</h2><button class="x" data-a="view" data-v="today" aria-label="Özeti kapat"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div>${w == 11 ? "<p>Sırada tablodaki dinlenme haftası var.</p>" : (hazir ? g.map((e, n) => { if (e.kg == null) return ""; const y = hareket(w + 1, d, n).kg; return `<div class="line"><span><b>${esc(e.ad)}</b><br><span class="soft">${tamam(e) ? "Bugün " + e.reps.join(", ") : "Eksik set, ağırlık aynı kalır"}</span></span><span class="c">${k(y)} kg<small>${y == e.kg ? "aynı" : fark(y - e.kg) + " kg"}</small></span></div>`; }).join("") : `<p>${mesgul ? "Tablo hesaplıyor." : "Kayıtların telefonda duruyor. İnternet gelince Drive'a gider ve yeni kilolar burada görünür."}</p>`)}</div></div>
+<div class="sheet rise"><div class="bitis"><h2>${w == 11 ? "Son hafta" : "Gelecek hafta"}</h2><button class="x" data-a="view" data-v="today" aria-label="Özeti kapat"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div>${w == 11 ? "<p>Sırada tablodaki dinlenme haftası var.</p>" : (hazir ? g.map((e, n) => { if (e.kg == null) return ""; const s1 = hareket(w + 1, d, n), y = s1.kg; if (s1.ad != e.ad) return `<div class="line"><span><b>${esc(s1.ad)}</b><br><span class="soft">${esc(e.ad)} yerine</span></span><span class="c">${k(y)} kg<small>yeni</small></span></div>`; return `<div class="line"><span><b>${esc(e.ad)}</b><br><span class="soft">${tamam(e) ? "Bugün " + e.reps.join(", ") : "Eksik set, ağırlık aynı kalır"}</span></span><span class="c">${k(y)} kg<small>${y == e.kg ? "aynı" : fark(y - e.kg) + " kg"}</small></span></div>`; }).join("") : `<p>${mesgul ? "Tablo hesaplıyor." : "Kayıtların telefonda duruyor. İnternet gelince Drive'a gider ve yeni kilolar burada görünür."}</p>`)}</div></div>
 <div class="foot" style="background:var(--bg)"><button class="cta c" data-a="view" data-v="today">Listeye dön</button></div></div>`; },
-log: () => lh == null ? V.logListe() : V.logHareket(),
-logListe: () => { const dolu = S.haftalar.map((_, n) => n).filter(n => GUN.some((_, x) => gunler(n, x).some(e => e.reps.length)));
-return `<div class="app log"><div class="scroll safe"><div class="top pad"><h1>Geçmiş</h1><button class="sync" data-a="sync" role="status">${durumYazi()}</button></div>${dolu.length ? `<div class="pad"><button class="hs" data-a="hafta" aria-haspopup="dialog">${lw == null ? "Hafta seç" : `Hafta ${lw + 1}`} <svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1 1.5 5 5 5-5"/></svg></button></div>${GUN.map((x, gn) => {
+log: () => lh == null ? V.logListe() : lh == "kilo" ? V.logKilo() : V.logHareket(),
+logListe: () => { const dolu = S.haftalar.map((_, n) => n).filter(n => S.kilolar?.[n] != null || GUN.some((_, x) => gunler(n, x).some(e => e.reps.length)));
+return `<div class="app log"><div class="scroll safe"><div class="top pad"><h1>Geçmiş</h1><button class="sync" data-a="sync" role="status">${durumYazi()}</button></div>${dolu.length ? `<div class="pad"><button class="hs" data-a="hafta" aria-haspopup="dialog">${lw == null ? "Hafta seç" : `Hafta ${lw + 1}`} <svg viewBox="0 0 12 8" width="12" height="8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1 1.5 5 5 5-5"/></svg></button></div>${kiloGecmis()}${GUN.map((x, gn) => {
   if (lw != null) { const g = gunler(lw, gn).filter(e => e.reps.length || e.not); return g.length ? `<section class="block day ${x}"><h2>Antrenman ${x}</h2>${g.map(e => `<div class="line"><span><b>${esc(e.ad)}</b>${notu(e.not)}</span><span class="c">${e.kg != null ? k(e.kg) + " kg" : "Vücut"}<small>${e.reps.length ? e.reps.join(", ") + (plank(e) ? " sn" : "") : "set yok"}</small></span></div>`).join("")}</section>` : ""; }
-  const g = [0, 1, 2, 3, 4, 5].map(n => [gn * 6 + n, gecmis(gn * 6 + n)]).filter(y => y[1].length);
-  return g.length ? `<section class="grup ${x}"><span class="disk c" aria-hidden="true">${x}</span><div>${g.map(([y, h]) => { const i0 = h[0], s0 = h.at(-1), m = birim(s0.e); return `<button class="har" data-a="har" data-v="${y}"><span><b>${esc(s0.e.ad)}</b><small>${h.length > 1 ? `${k(i0.deger)} ${m} ile başladın` : "1 hafta kayıtlı"}</small></span><span class="c">${k(s0.deger)}<i> ${m}</i><small>${h.length > 1 ? fark(s0.deger - i0.deger) || "aynı" : ""}</small></span></button>`; }).join("")}</div></section>` : ""; }).join("")}` : '<p class="pad">İlk setini kaydettiğinde burada görünecek.</p>'}<button class="cik" data-a="cik">Bağlantıyı değiştir</button></div>${sekme()}</div>`; },
-logHareket: () => { const h = gecmis(lh), s0 = h.at(-1), m = birim(s0.e), t = s0.deger - h[0].deger;
-return `<div class="app log"><div class="scroll"><section class="bas day ${GUN[Math.floor(lh / 6)]} safe pad"><div class="top"><button class="geri" data-a="geri"><span aria-hidden="true">←</span> Geri</button></div><h1>${esc(s0.e.ad)}</h1><div class="sum"><span><b class="c">${k(s0.deger)} ${m}</b>${s0.e.kg != null ? "son ağırlık" : "son en iyi set"}</span>${h.length > 1 ? `<span><b class="c">${fark(t) || "0"}</b>${h.length} haftada</span>` : ""}</div></section>
+  const g = [0, 1, 2, 3, 4, 5].flatMap(n => [...new Set(gecmis(gn * 6 + n).map(y => y.e.ad))].reverse().map(ad => [`${gn * 6 + n}|${ad}`, gecmis(gn * 6 + n, ad)]));
+  return g.length ? `<section class="grup ${x}"><span class="disk c" aria-hidden="true">${x}</span><div>${g.map(([y, h]) => { const i0 = h[0], s0 = h.at(-1), m = birim(s0.e); return `<button class="har" data-a="har" data-v="${esc(y)}"><span><b>${esc(s0.e.ad)}</b><small>${h.length > 1 ? `${k(i0.deger)} ${m} ile başladın` : "1 hafta kayıtlı"}</small></span><span class="c">${k(s0.deger)}<i> ${m}</i><small>${h.length > 1 ? fark(s0.deger - i0.deger) || "aynı" : ""}</small></span></button>`; }).join("")}</div></section>` : ""; }).join("")}` : '<p class="pad">İlk setini kaydettiğinde burada görünecek.</p>'}<button class="cik" data-a="cik">Bağlantıyı değiştir</button></div>${sekme()}</div>`; },
+logKilo: () => { const h = kilolar(), s0 = h.at(-1);
+return `<div class="app log"><div class="scroll"><section class="bas safe pad kbas"><div class="top"><button class="geri" data-a="geri"><span aria-hidden="true">←</span> Geri</button></div><h1>Vücut ağırlığı</h1><div class="sum"><span><b class="c">${k(s0.kg)} kg</b>son kayıt</span>${h.length > 1 ? `<span><b class="c">${fark(yuv1(s0.kg - h[0].kg)) || "0"}</b>toplam fark</span>` : ""}</div></section>
+<div class="pad rise">${h.map((y, n) => `<div class="line"><b>Hafta ${y.hafta}</b><span class="c">${k(y.kg)} kg<small>${n ? fark(yuv1(y.kg - h[n - 1].kg)) || "aynı" : "ilk kayıt"}</small></span></div>`).reverse().join("")}</div></div>${sekme()}</div>`; },
+logHareket: () => { const [yer, ad] = lh.split("|"), h = gecmis(+yer, ad), s0 = h.at(-1), m = birim(s0.e), t = s0.deger - h[0].deger;
+return `<div class="app log"><div class="scroll"><section class="bas day ${GUN[Math.floor(yer / 6)]} safe pad"><div class="top"><button class="geri" data-a="geri"><span aria-hidden="true">←</span> Geri</button></div><h1>${esc(s0.e.ad)}</h1><div class="sum"><span><b class="c">${k(s0.deger)} ${m}</b>${s0.e.kg != null ? "son ağırlık" : "son en iyi set"}</span>${h.length > 1 ? `<span><b class="c">${fark(t) || "0"}</b>${h.length} haftada</span>` : ""}</div></section>
 <div class="pad rise">${h.map((y, n) => { const d0 = n ? y.deger - h[n - 1].deger : 0; return `<div class="line"><span><b>Hafta ${y.hafta}</b><br><span class="soft">${y.e.reps.join(", ")} ${plank(y.e) ? "saniye" : "tekrar"}</span>${notu(y.e.not)}</span><span class="c">${k(y.deger)} ${m}<small>${n ? fark(d0) || "aynı" : "başlangıç"}</small></span></div>`; }).reverse().join("")}</div></div>${sekme()}</div>`; },
 kur: () => `<div class="app day A"><form class="scroll safe pad kur"><h1>Tablona bağlan</h1><p>Bu iki bilgi yalnızca telefonunda saklanır.</p>
 <label for="u">Dağıtım adresi</label><input id="u" type="url" required value="${esc(S.url)}" autocomplete="off" autocapitalize="off">
@@ -137,7 +205,7 @@ function tick() {
 }
 const open = n => { i = n; edit = null; restEnd = 0; view = "ex"; setVal(); };
 const A = {
-view: v => { view = v; lw = lh = null; }, day: v => { d = +v; }, har: v => { logY = $.querySelector(".scroll").scrollTop; lh = +v; }, hafta: haftaSec, eski: () => { const n = [w, d, i].join(); acikNot = acikNot == n ? "" : n; }, geri: () => { lh = null; donus = logY; }, open: v => open(+v),
+view: v => { view = v; lw = lh = null; }, day: v => { d = +v; }, har: v => { logY = $.querySelector(".scroll").scrollTop; lh = v; }, hafta: haftaSec, kilo: () => { tarti = S.kilolar[w] ?? oncekiKilo() ?? 80; kiloCiz(); kl.showModal(); }, degis: () => { dg = { ad: E().ad, kg: E().kg, tek: 10 }; degisCiz(); deg.showModal(); }, eski: () => { const n = [w, d, i].join(); acikNot = acikNot == n ? "" : n; }, geri: () => { lh = null; donus = logY; }, open: v => open(+v),
 start: () => { const n = gunler().findIndex(e => !tamam(e)); if (n < 0) view = "end"; else open(n); },
 warm: v => { warm[[w, d, i, v]] = !warm[[w, d, i, v]]; }, edit: v => { edit = +v; setVal(); },
 add: v => { val = Math.min(999, Math.max(0, val + v * (plank(E()) ? 5 : 1))); },
@@ -157,7 +225,7 @@ $.addEventListener("submit", async ev => {
   if (!url.startsWith("https://script.google.com/") && location.hostname != "localhost") { kh.textContent = "Adres https://script.google.com/ ile başlamalı."; return; }
   const eski = [S.url, S.anahtar]; S.url = url; S.anahtar = $.querySelector("#s").value.trim();
   b.disabled = true; kh.textContent = "Bağlanıyor.";
-  try { S.haftalar = (await iste({ islem: "oku" })).haftalar; hata = ""; kaydet(); sirayaGit(); view = "today"; draw(true); }
+  try { al(await iste({ islem: "oku" })); hata = ""; sirayaGit(); view = "today"; draw(true); }
   catch (h) { [S.url, S.anahtar] = eski; b.disabled = false; kh.textContent = "Bağlanamadı: " + (h.name == "TypeError" ? "adrese ulaşılamadı." : h.message); }
 });
 dlg.addEventListener("close", () => { const v = note.value.trim(), e = E(); if (dlg.returnValue != "vazgec" && e.not != v) { e.r.not = v; gonder(); } draw(); });
