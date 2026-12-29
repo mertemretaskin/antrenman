@@ -18,6 +18,7 @@ h1,h2,.c{font-family:var(--cond);font-stretch:condensed;font-weight:700;letter-s
 .pad{padding-inline:20px}
 /* --ust: saat ve çentik için bırakılan boşluk; 14px iOS'un saat altındaki bulanık geçişi için */
 :root{--ust:calc(env(safe-area-inset-top) + 14px)}.safe{padding-top:var(--ust)}
+.ipucu{display:flex;align-items:center;justify-content:center;gap:6px;min-height:18px;margin-top:10px;font-size:14px;font-style:italic;line-height:1.2}.foot .yan{min-height:64px;padding:0 14px;border-radius:20px;background:color-mix(in srgb,var(--on) 18%,transparent);color:var(--on);font-size:16px;font-weight:650;white-space:nowrap}
 .foot{display:flex;gap:10px;padding:12px 20px max(16px,env(safe-area-inset-bottom))}
 .cta{flex:1;min-height:64px;border-radius:20px;background:var(--rubber);color:var(--onrubber);font-size:24px;padding:0 14px}
 .home .cta,.end .cta{background:var(--day);color:var(--on)}
@@ -39,23 +40,23 @@ h1,h2,.c{font-family:var(--cond);font-stretch:condensed;font-weight:700;letter-s
 .bars{display:flex;gap:5px;margin-top:12px}.bars i{flex:1;height:5px;border-radius:9px;background:currentColor;opacity:.28}.bars .f{opacity:1}
 .ex h1{font-size:36px;margin-top:14px;text-wrap:balance}
 .load{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-top:6px}
-.load .big{font-size:88px;line-height:.92}.load .big small{font-size:30px;margin-left:4px}.load .txt{font-size:46px}
+.load .big{font-size:88px;line-height:.92;padding:0;background:none;color:inherit;text-align:left}.load .big{position:relative;white-space:nowrap}.load .big svg{position:absolute;right:4px;top:12px}.load .big small{font-size:30px;margin-left:4px}.load .txt{font-size:46px}
 .goal{text-align:right;font-size:14px;line-height:1.3;padding-bottom:6px}.goal b{display:block;font-size:30px}
 .warm{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px}
 .warm button{flex:1;border-radius:14px;border:2px solid color-mix(in srgb,var(--on) 45%,transparent);font-size:20px;line-height:1.05}
 .warm button small{display:block;font:500 13px system-ui}
 .warm [aria-pressed=true]{background:var(--on);color:var(--day);border-color:var(--on)}
-.dial{display:grid;grid-template-columns:60px 1fr 60px;align-items:center;gap:8px;margin:auto 0;padding:14px 0}
+.dial{display:grid;grid-template-columns:60px 1fr 60px;align-items:center;gap:8px;flex:1 0 136px;margin:8px 0;container-type:size}.dial .plate{min-width:0;width:min(100%,33dvh,100cqh)}
 .dial>button{height:60px;padding:0;border-radius:50%;background:color-mix(in srgb,var(--on) 18%,var(--day));font-size:34px}
 .dial>button.t{font-size:20px}
 .plate{position:relative;width:min(100%,33dvh);min-width:150px;aspect-ratio:1;margin:auto;color:var(--onrubber)}
 .plate svg{display:block;width:100%;overflow:visible}
 .mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
-#t{font-size:66px!important}.mid b{font-size:84px;line-height:.9}.mid span{font-size:15px;margin-top:4px}
+#t{font-size:min(66px,31cqh)!important}.mid b{font-size:min(84px,39cqh);line-height:.9}.mid span{font-size:15px;margin-top:4px}
 .seg{stroke:#ffffff2b}.seg.f{stroke:var(--ring)}.seg.pop{animation:pop .45s var(--ease)}
 .sets{display:flex;gap:8px}
-.sets button{flex:1;min-height:58px;border-radius:14px;font-size:26px;line-height:1;background:color-mix(in srgb,var(--on) 14%,var(--day))}
-.sets small{display:block;font:500 13px system-ui;margin-top:4px}
+.sets button{flex:1;min-height:52px;border-radius:14px;font-size:26px;line-height:1;background:color-mix(in srgb,var(--on) 14%,var(--day))}
+.son{margin-bottom:8px;padding:8px 0 9px;border-radius:14px;background:color-mix(in srgb,var(--on) 9%,transparent);font-size:13px}.son p{display:flex;justify-content:space-between;padding:0 12px 5px}.son ol{display:flex;gap:8px;margin:0;padding:0;list-style:none}.son li{flex:1;text-align:center;line-height:1.25}.son li .c{display:block;font-size:20px;line-height:1.1}
 .sets .f{background:var(--rubber);color:var(--onrubber)}.sets .n{outline:2.5px solid var(--on);outline-offset:-2.5px}.sets :disabled{cursor:default}
 /* Bitiş ve geçmiş */
 .end h1{font-size:56px;margin-top:24px}.sum{display:flex;gap:28px;margin-top:20px}.sum b{display:block;font-size:44px}
@@ -141,3 +142,6 @@ option{color:#191c1b;background:#fbfcfb}
 .aci{display:flex;gap:8px;margin:8px 0 14px}.aci button{flex:1;min-height:48px;border-radius:14px;background:var(--card);font-weight:600}.aci [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .kas{display:flex;align-items:center;gap:9px;margin:6px 4px}.kas i{flex:none;width:13px;height:13px;border-radius:50%;background:#e8432e}.kas.y i{background:#e99c90}
 .ipl{margin:14px 4px 0}.ipl div{display:grid;grid-template-columns:72px 1fr;gap:12px;padding:9px 0;border-top:1px solid color-mix(in srgb,currentColor 20%,transparent)}.ipl dt{font-weight:700}.ipl dd{margin:0;line-height:1.4}
+#cz-ad{line-height:.9}
+.kapsam{margin-top:14px}.kapsam button:disabled{opacity:.55}.sil{font-weight:650}
+.satir{display:flex;gap:8px}.satir [data-g=sec]{flex:1;min-width:0}.secler .nas{flex:none;display:block;width:60px;padding:0;text-align:center;font:800 24px/1 Georgia,serif}
